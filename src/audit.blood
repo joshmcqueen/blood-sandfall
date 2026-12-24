@@ -1,0 +1,84 @@
+namespace sandfall
+
+// The display and the recount share this exhaustive mapping. A new Place
+// must be classified here before either can compile.
+@derive(Copy)
+priv enum Zone { Hopper, Wheel, Stream, Bucket, Tray, Belt }
+
+priv fn zone(place: Place) -> Zone {
+    match place {
+        .Reservoir => .Hopper,
+        .Paddle(_) => .Wheel,
+        .Feed | .Loose | .Slide | .Wing => .Stream,
+        .Bucket => .Bucket,
+        .Tray => .Tray,
+        .Scoop(_) | .Return => .Belt,
+    }
+}
+
+@derive(Copy)
+priv struct Census {
+    hopper: u64 = 0
+    wheel: u64 = 0
+    stream: u64 = 0
+    bucket: u64 = 0
+    tray: u64 = 0
+    belt: u64 = 0
+    returning: u64 = 0
+    total: u64 = 0
+}
+
+// This same function also runs in an isolated Wasm instance for the
+// missing-grain experiment. It takes six numbers and no machine handle.
+priv fn total(hopper: u64, wheel: u64, stream: u64, bucket: u64, tray: u64, belt: u64) -> u64
+    ensures { n => n == COUNT } {
+    hopper + wheel + stream + bucket + tray + belt
+}
+
+@export("sf_total")
+pub fn check_total(hopper: u64, wheel: u64, stream: u64, bucket: u64, tray: u64, belt: u64) -> u64 {
+    total(hopper, wheel, stream, bucket, tray, belt)
+}
+
+priv fn recount(m: Machine) -> Census {
+    let c = Census {}
+    for g in m.grains {
+        match zone(g.place) {
+            .Hopper => { c.hopper += 1 },
+            .Wheel => { c.wheel += 1 },
+            .Stream => { c.stream += 1 },
+            .Bucket => { c.bucket += 1 },
+            .Tray => { c.tray += 1 },
+            .Belt => {
+                c.belt += 1
+                if g.place is .Return { c.returning += 1 }
+            },
+        }
+    }
+    c.total = total(c.hopper, c.wheel, c.stream, c.bucket, c.tray, c.belt)
+    c
+}
+
+// Compare actual grain locations with the loads updated by the physics.
+// A grain leaving a scoop still belongs to the belt until it lands.
+priv fn balanced(m: Machine, c: Census) -> bool {
+    let lifted: u64 = 0
+    let riding: u64 = 0
+    for p in m.lifts { lifted += p.load }
+    for p in m.paddles { riding += p.load }
+    c.hopper == m.drive.stored && c.bucket == m.drive.weight &&
+        c.wheel == riding && c.belt == lifted + c.returning &&
+        m.drive.collected == c.belt + m.drive.returned
+}
+
+priv fn audit(mut m: Machine) {
+    m.census = recount(m)
+    assert balanced(m, m.census)
+    m.checks += 1
+}
+
+priv fn inspect(mut m: Machine, enabled: bool) {
+    m.inspecting = enabled
+    m.checks = 0
+    if enabled { audit(mut m) }
+}

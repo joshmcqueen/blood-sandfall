@@ -92,6 +92,9 @@ priv struct Motion {
 priv struct Machine {
     controls: Settings = Settings {}
     drive: Motion = Motion {}
+    inspecting: bool = false
+    checks: u64 = 0
+    census: Census = Census {}
     grains: Vec<Grain> = []
     paddles: Vec<Cup> = []
     lifts: Vec<Cup> = []

@@ -18,6 +18,20 @@ python3 -m http.server 8157 --bind 127.0.0.1 --directory dist
 
 Open [localhost on port 8157](http://127.0.0.1:8157/). Use an HTTP server because the browser fetches the shaders and Wasm module at startup. Any static host can serve the contents of [dist/](dist/).
 
+## Show the Blood checks
+
+Select **Blood**, press **B**, or open [the inspector directly](http://127.0.0.1:8157/?blood). Switch off the bounce pad while the bucket tips. Follow the blue stream down to the pink tray, then watch the green belt carry the spill home. The six counts change while their sum stays at 2,400.
+
+Choose **Test a missing grain**. A second instance of the same Wasm module accepts the live counts, then runs the same Blood function with one count reduced by one. The inspector reports a rejection only when Blood raises `EnsuresViolation`. The live machine keeps all its grains. Select the result to dismiss it.
+
+| Evidence | What it covers |
+| --- | --- |
+| [Runtime contract](src/audit.blood) | Opening the inspector recounts all grain locations once, then once per physics step. An exhaustive match groups the ten locations into six colors. The `ensures` clause checks the total. A separate assertion compares the recount with the hopper, wheel, bucket and belt counters. The belt count includes grains in flight back to the hopper. |
+| [Bucket model](src/bucket_tests.blood) | Blood’s [verify library](https://github.com/anomalyco/blood/blob/v0.0.21/pkg/verify/README.md) explores the actual phase update with both possible load signals at every modeled state. One waiting state, 119 tipping ticks and 77 return ticks give 197 states and 394 transitions. The test checks timing, tilt direction and limits, and when the turn count advances. |
+| [Compiler report](dist/checks.json) | Each mark shows one bounds or integer operation in `sandfall.step` before LLVM optimization. Green means Blood proved it safe. Gold means Blood kept a runtime check. Open **Details** for the breakdown. |
+
+The model treats the load threshold as an input and ignores elapsed time while waiting because the decision only reads the load signal. The physics tests exercise the actual threshold, collisions, spills and user input. Grain conservation is checked on observed runs. There is no Lean proof of the whole simulation.
+
 ## Play
 
 The machine starts at 80% flow. Drag the red handles with a mouse or finger. Try lowering the pad handle until the grains miss, then ease it back up to find the bucket again.
@@ -41,17 +55,18 @@ On macOS, install [Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag
 
 ```sh
 brew install llvm lld
+blood pkg fetch
 blood test
 blood check
-blood lint
+blood lint src
 ./build.sh
 ```
 
-[build.sh](build.sh) compiles the `sandfall` package for `wasm32-unknown-unknown` with `--emit cdylib`, replacing `dist/sandfall.wasm`. To use an existing toolchain, set `BLOOD_CC` to the path to Clang and `BLOOD_WASM_LD` to the path to `wasm-ld`.
+[build.sh](build.sh) requires the bucket model test to pass, generates the report with `blood --json profile sandfall.step --prove --target wasm32-unknown-unknown`, and compiles the `sandfall` package for that target with `--emit cdylib`. Serve the resulting `dist/sandfall.wasm` and `dist/checks.json` together. The pinned `verify` dependency is test-only. To use an existing toolchain, set `BLOOD_CC` to the path to Clang and `BLOOD_WASM_LD` to the path to `wasm-ld`.
 
 ## Test
 
-The [Blood tests](src/machine_tests.blood) check grain conservation, starting with every grain in the tray, moving a tipping bucket, removing supports midstream and recovering from spills.
+The [Blood tests](src/machine_tests.blood) check grain conservation, starting with every grain in the tray, moving a tipping bucket, removing supports midstream and recovering from spills. The test helper `tick` sets a budget of zero heap allocations and zero buffer copies for those physics loops. Setup and drawing are outside that budget.
 
 With Node.js 20 or newer, test the compiled module directly.
 
@@ -59,7 +74,7 @@ With Node.js 20 or newer, test the compiled module directly.
 node qa/wasm.mjs
 ```
 
-This checks the Wasm exports, memory growth, five simulated minutes of full flow and repeated restarts.
+This checks the Wasm exports, the isolated contract failure, memory growth, five simulated minutes of full flow with the inspector running, and repeated restarts.
 
 For desktop and emulated touch tests, install Chrome and pnpm. Leave the local server running and use a second terminal.
 

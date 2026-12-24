@@ -127,7 +127,7 @@ priv fn hopper(mut v: Vec<f32>, m: Machine) {
             let offset = (index * 1337) % COUNT
             let seed = m.grains[offset].seed
             let spin = m.grains[offset].spin
-            grain(mut v, x + spin * 2.5, 121.0 - rise + seed * 4.2, seed, spin)
+            grain(mut v, x + spin * 2.5, 121.0 - rise + seed * 4.2, seed, spin, tint(m.inspecting, .Hopper))
             x += 3.69
             index += 1
         }

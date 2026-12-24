@@ -70,12 +70,17 @@ priv fn command(mut m: Machine, action: u32, x: f64, y: f64) -> u32 {
             adjust(mut m.controls, 3, old)
         },
         7 => { m.controls.paused = !m.controls.paused },
-        8 => { m = primed() },
+        8 => {
+            let enabled = m.inspecting
+            m = primed()
+            inspect(mut m, enabled)
+        },
         9 => {
             let key = x.to_u32()
             let value = setting(m.controls, key) + y * (if key == 3 { 8.0 } else { 0.025 })
             adjust(mut m.controls, key, value)
         },
+        10 => { inspect(mut m, x != 0.0) },
         _ => {},
     }
     m.drag
@@ -104,6 +109,20 @@ pub fn value(h: u64, key: u32) -> f64 {
             18 => m.drive.weight.to_f64(),
             19 => m.drive.tip,
             20 => m.drive.impacts.to_f64(),
+            21 => m.census.hopper.to_f64(),
+            22 => m.census.wheel.to_f64(),
+            23 => m.census.stream.to_f64(),
+            24 => m.census.bucket.to_f64(),
+            25 => m.census.tray.to_f64(),
+            26 => m.census.belt.to_f64(),
+            27 => m.census.total.to_f64(),
+            28 => COUNT.to_f64(),
+            29 => m.checks.to_f64(),
+            30 => match m.drive.phase {
+                .Filling => 0.0,
+                .Tipping => 1.0,
+                .Returning => 2.0,
+            },
             _ => setting(m.controls, key),
         }
     }

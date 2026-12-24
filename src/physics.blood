@@ -43,10 +43,15 @@ priv fn advance(mut d: Motion, mut lifts: Vec<Cup>, mut paddles: Vec<Cup>) {
         next.load = paddles[i].load
         paddles[i] = next
     }
+    advance_bucket(mut d, d.weight >= 243)
+}
+
+// The bucket's only external input is whether the load has reached the trip point.
+priv fn advance_bucket(mut d: Motion, full: bool) {
     d.elapsed += DT
     match d.phase {
         .Filling => {
-            if d.weight >= 243 {
+            if full {
                 d.phase = .Tipping
                 d.elapsed = 0.0
                 d.turns += 1
@@ -302,4 +307,5 @@ priv fn step(mut m: Machine) {
         }
     }
     settle(mut m.grains, mut m.grid)
+    if m.inspecting { audit(mut m) }
 }

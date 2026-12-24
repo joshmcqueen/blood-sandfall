@@ -21,6 +21,18 @@ function frame(time) {
   assert(n > 250 && n * 12 <= floats)
   return n
 }
+function census() {
+  const counts = [21, 22, 23, 24, 25, 26].map(key)
+  assert(counts.every((v) => Number.isInteger(v) && v >= 0))
+  assert.equal(counts.reduce((a, b) => a + b), key(27))
+  assert.equal(key(27), key(28))
+  assert.equal(key(28), 2400)
+  assert.equal(counts[0], key(10)) // hopper
+  assert.equal(counts[3], key(18)) // bucket
+  assert.equal(counts[5], key(17) - key(16)) // belt and its discharge
+  assert([0, 1, 2].includes(key(30)))
+  return counts
+}
 const start = [key(12), key(14), key(15), key(16)]
 for (let i = 0; i < 400; i++) frame(1 / 60)
 assert(key(12) > start[0] && key(14) > start[1] && key(15) > start[2] && key(16) > start[3])
@@ -28,6 +40,23 @@ const previous = buffer
 e.memory.grow(1)
 frame(0)
 assert.notEqual(previous.buffer, buffer.buffer)
+assert.equal(key(29), 0)
+send(7) // Pause before enabling the inspector.
+send(10, 1)
+const paused = census()
+const probe = new WebAssembly.Instance(mod).exports
+probe.__wasm_call_ctors?.()
+const copy = paused.map(BigInt)
+assert.equal(probe.sf_total(...copy), 2400n)
+copy[copy.findIndex((n) => n > 0n)] -= 1n
+assert.throws(() => probe.sf_total(...copy), WebAssembly.RuntimeError)
+// Blood 0.0.21 stores the trap kind in the first word of its Wasm trap record.
+const trap = new DataView(probe.memory.buffer, probe.__blood_last_trap_ptr() >>> 0)
+assert.equal(trap.getUint32(0, true), 6) // std.rt.TRAP_ENSURES_VIOLATION
+frame(0.1)
+assert.deepEqual(census(), paused)
+assert.equal(key(29), 1)
+send(7)
 send(4, 100)
 const pages = e.memory.buffer.byteLength / 65536
 for (let i = 0; i < 3000; i++) {
@@ -38,6 +67,7 @@ for (let i = 0; i < 3000; i++) {
   if (i % 31 === 0) send(9, 4, (i % 2 ? -1 : 1) * 24)
   const n = frame(0.1)
   if (i % 10 === 0) {
+    census()
     assert(buffer.subarray(0, n * 12).every(Number.isFinite))
     assert(key(10) >= 0 && key(10) <= 2400)
     assert(key(18) >= 0 && key(18) < 260)
@@ -48,7 +78,9 @@ console.log('300 s at full flow', {
   finishPages: e.memory.buffer.byteLength / 65536,
   returns: key(16),
   tips: key(15),
+  checks: key(29),
 })
+assert.equal(key(29), 1 + 300 * 120)
 assert(key(16) > 30000)
 assert(e.memory.buffer.byteLength / 65536 <= pages + 2)
 for (let i = 0; i < 5; i++) {
@@ -56,6 +88,11 @@ for (let i = 0; i < 5; i++) {
   frame(0)
   assert(key(5) === 1 && key(6) === 1 && key(1) === 0.8)
   assert.equal(key(12), start[0])
+  assert.equal(key(29), 1)
+  census()
 }
+send(10, 0)
+frame(0.1)
+assert.equal(key(29), 0)
 e.sf_stop(handle)
 e.blood_free(ptr, floats * 4)

@@ -1,7 +1,21 @@
 namespace sandfall
 
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
 priv fn tick(mut m: Machine, n: u64) {
     for _ in 0..n { step(mut m) }
+}
+
+test "the inspector counts every step and detects a stale load" {
+    let m = primed()
+    inspect(mut m, true)
+    tick(mut m, 612)
+    assert m.checks == 613
+    assert m.census.total == COUNT && conserved(m)
+    assert m.census.belt == m.drive.collected - m.drive.returned
+    m.drive.weight += 1
+    assert !balanced(m, m.census)
+    assert command(mut m, 8, 0.0, 0.0) == 0
+    assert m.inspecting && m.checks == 1 && balanced(m, m.census)
 }
 
 priv fn conserved(m: Machine) -> bool {

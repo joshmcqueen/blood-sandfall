@@ -1,0 +1,190 @@
+#inspect {
+  display:flex; align-items:center; justify-content:center; gap:8px;
+  width:auto; padding:0 15px; border-radius:24px; font-size:.92rem; font-weight:550;
+}
+#inspect svg {width:18px; color:var(--brass)}
+#inspect[aria-expanded=true] {background:#e6b7771c; border-color:#e6b77775; color:var(--brass)}
+#problem {background:#201c1d; border:1px solid #ed9a80; border-radius:16px; z-index:2}
+
+.inspect main {
+  --gap:clamp(15px,5vw,90px); --panel:clamp(340px,30vw,390px);
+  --room:calc(100dvh - var(--dock) - var(--header,0px));
+  display:flex; align-items:center; justify-content:center; gap:var(--gap);
+}
+.inspect #machine {width:min(calc(var(--room)*700/1024),calc(94vw - var(--panel) - var(--gap)))}
+#inspector {
+  --zone0:#f4be53; --zone1:#ff8754; --zone2:#65dbff; --zone3:#c0a0ff; --zone4:#ff86aa; --zone5:#60e7b8;
+  --mint:#83e4be; --dim:#bcb8b6;
+  width:var(--panel); max-height:calc(var(--room) - 12px); overflow:auto; overscroll-behavior:contain;
+  border:1px solid #ffffff24; border-radius:23px; padding:24px 27px 22px;
+  background:linear-gradient(140deg,#2a292cdb,#1a1b20f5 65%);
+  box-shadow:inset 0 1px 0 #ffffff09,0 14px 50px #07060942;
+  font-size:.9rem; font-variant-numeric:tabular-nums; line-height:1.35;
+}
+.engine,.caption,.sum,#breakdown,#phases,#zones li {display:flex;align-items:center}
+.engine {gap:9px;color:var(--dim); font-size:.92rem}
+.engine strong {color:var(--brass); font:normal 1.55rem/1 Georgia,serif;letter-spacing:-.035em}
+#status {
+  margin-left:auto; color:var(--mint); display:flex; align-items:center; gap:7px;
+  text-transform:uppercase; font-size:.68rem; letter-spacing:.12em; font-weight:600;
+}
+#status::before {content:""; width:6px; height:6px; border-radius:100%; background:currentColor; box-shadow:0 0 9px #75ebba48}
+.sum {gap:.3em; align-items:baseline; color:var(--dim); font-size:1.06rem;margin:22px 0 13px}
+.sum strong {font-size:2.55rem;line-height:1;letter-spacing:-.045em;font-weight:520;color:#fff5e6; margin-right:3px}
+#bar {display:flex; overflow:hidden; height:10px; border-radius:4px; background:#101115}
+#bar i {flex-basis:0}
+#zones {display:grid; grid-template-columns:1fr 1fr; margin:17px 0 18px;padding:0; gap:8px 28px; color:#d1cdcb}
+#zones li {gap:8px;white-space:nowrap}
+#zones li::before,#breakdown span::before {content:"";width:8px;height:8px;background:var(--ink);border-radius:50%}
+#zones li span {margin-left:auto;color:#fcf6eb;font-weight:500}
+#phases {justify-content:space-between; color:#908d8a; font-size:.82rem;
+  border-block:1px solid var(--edge);padding:13px 0}
+#phases span {font-weight:500; color:#bcb8b6}
+#phases .active {color:var(--zone3)}
+#phases .active::before {content:'●';font-size:.62rem;vertical-align:2px;margin-right:5px}
+.contract {margin:19px 0; position:relative}
+.caption {font-size:.95rem; gap:5px; font-weight:550}
+.caption small {margin-left:auto}
+.caption small {font-size:.79rem; color:var(--dim); font-weight:400}
+code {font:normal .86rem/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}
+.contract code {display:block; margin:9px 0 13px;color:#dedbd9}
+.contract b {font-weight:500;color:#ff9e86}
+.contract i {font-style:normal;color:var(--zone2)}
+.contract button:not([hidden]) {
+  width:100%;display:flex;align-items:center;justify-content:center;gap:7px;
+  border-radius:11px;height:43px; color:#f3c78d; border:1px solid #e6b77757;
+  background:#e6b7770e; font-size:.88rem; font-weight:500;
+}
+.contract button svg {width:19px; height:19px}
+.contract button:hover {background:#e6b77719}
+.contract #result {color:#ffad9d;border-color:#fa937682;background:#e756351a}
+#details {width:100%;display:block;border-top:1px solid var(--edge);padding-top:17px;text-align:left}
+#details small {color:var(--brass);font-weight:500}
+#details code {color:#d4ceca}
+#details:hover {background:transparent}
+#details:hover small {text-decoration:underline}
+#sites {display:flex;gap:3px; margin:12px 0 9px}
+.proved {--ink:var(--mint)}
+.checked {--ink:var(--brass)}
+#sites i {background:var(--ink); height:15px;flex:1;border-radius:2px}
+#breakdown {gap:18px}
+#breakdown,.model {font-size:.8rem;color:#d0ccca}
+#breakdown span {display:flex;align-items:center;gap:7px}
+.model {display:block; margin-top:12px;color:var(--mint)}
+#explain {max-width:min(520px,94vw);user-select:text}
+#explain h3 {font-size:1rem;color:var(--brass);margin:22px 0 0}
+#explain p {margin:8px 0 0; font-size:.92rem}
+#explain code {color:#ffe4bf}
+#explain table {width:100%;border-collapse:collapse; font-size:.85rem; font-variant-numeric:tabular-nums;margin:14px 0}
+#explain :is(th,td) {text-align:right;border-bottom:1px solid var(--edge);padding:5px}
+#explain :is(th,td):first-child {text-align:left}
+#explain :is(th,td):nth-child(2) {color:#83e4be}
+#explain :is(th,td):nth-child(3) {color:var(--brass)}
+
+@media(max-width:1200px), (max-height:795px) {
+  .inspect main {--header:calc(var(--top) + 47px);top:var(--header);--gap:3vw}
+  #inspector {padding:17px 21px}
+  .sum {margin:14px 0 11px}
+  .sum strong {font-size:2.15rem}
+  #zones {gap:6px 23px;margin:11px 0}
+  #phases {padding:10px 0}
+  .contract {margin:13px 0}
+  .contract code {margin:6px 0 10px}
+  #details {padding-top:12px}
+  #sites {margin:10px 0 7px}
+  .model {margin-top:8px}
+}
+@media(max-width:690px) {
+  #inspect {padding:0 11px;gap:5px;font-size:.86rem}
+}
+@media(max-height:730px) and (min-width:721px) {
+  #inspector {padding:13px 20px}
+  .sum {margin:11px 0 8px}
+  .contract {margin:10px 0}
+  #sites {margin:6px 0}
+  #details {padding-top:9px}
+  .model {margin-top:6px}
+}
+@media(max-height:695px) and (min-width:721px) {
+  #inspector .report {display:none}
+}
+@media(max-height:630px) and (min-width:721px) {
+  #phases,.contract .caption {display:none}
+  .sum {margin:7px 0}
+  #zones {margin:7px 0;gap:4px 20px}
+}
+@media(max-height:570px) and (min-width:721px) {
+  .engine {display:none}
+  #inspector {padding:8px 16px}
+  .contract code {display:none}
+}
+@media(max-width:410px) {
+  #inspect {padding:0 9px}
+  #inspect svg {display:none}
+  h1 {font-size:1.53rem}
+  nav {gap:3px}
+}
+@media(max-width:355px) {
+  h1 img {display:none}
+  header {left:9px;right:9px}
+  nav button {width:38px;height:38px}
+}
+/* Use a short instrument strip below the machine on phones. The full
+   compiler and bucket reports remain available in the details dialog. */
+@media(max-width:720px) and (min-height:511px), (max-aspect-ratio:4/5), (max-width:720px) and (aspect-ratio < 13/10) {
+  .inspect main {flex-direction:column;gap:4px;--strip:212px}
+  .inspect #machine {width:min(96vw,calc((var(--room) - var(--strip) - 6px)*700/1024))}
+  #inspector {width:min(94vw,420px);height:var(--strip);border-radius:16px;padding:12px 16px;position:relative; font-size:.8rem}
+  .engine {font-size:0; display:block;height:0}
+  .engine strong,.engine>span:first-of-type,#inspector .report,#phases,.contract .caption,#details code {display:none}
+  #status {position:absolute;top:18px;right:17px}
+  .sum {font-size:.86rem; margin:0 0 9px}
+  .sum strong {font-size:1.55rem}
+  #bar {height:7px}
+  #zones {margin:10px 0;gap:4px 22px}
+  .contract {margin:0}
+  .contract code {font-size:.75rem;margin:7px 0}
+  .contract button:not([hidden]) {height:37px;border-radius:9px;font-size:.8rem}
+  #details {position:absolute;right:15px;bottom:57px;padding:5px 0 5px 6px;width:auto;border:0}
+  #details .caption {font-size:0}
+  #details small {font-size:.74rem}
+}
+@media(max-width:720px) and (max-height:700px) and (min-height:511px), (max-height:510px) and (aspect-ratio < 13/10) {
+  .inspect main {--strip:174px}
+  #inspector {padding:9px 12px}
+  #zones {margin:7px 0}
+  .contract code {display:none}
+  .contract {margin-right:70px}
+  #details {bottom:10px;right:10px}
+  #status {top:14px}
+}
+@media(max-height:550px) and (aspect-ratio < 13/10) {
+  .inspect main {--strip:108px}
+  #zones {display:none}
+  .contract {margin-top:7px}
+}
+@media(max-height:510px) and (min-aspect-ratio:13/10) {
+  .inspect main {top:0;left:26vw;right:0;--room:100dvh;gap:0;justify-content:space-evenly}
+  .inspect #machine {width:min(35vw,calc(100dvh*700/1024))}
+  #inspector {width:36vw;max-height:calc(100dvh - 135px);border-radius:14px;padding:12px;font-size:.76rem}
+  #zones {gap:5px 14px}
+  #zones li {gap:4px}
+  .engine,.contract .caption {display:none}
+  .sum {margin:0 0 8px}
+  .sum strong {font-size:1.5rem}
+  #phases {display:none}
+  .contract code {display:block;font-size:.72rem}
+  .contract button:not([hidden]) {font-size:.75rem}
+  #inspector .report,#details code {display:none}
+  #details .caption {font-size:0}
+  #details small {margin:auto}
+  .contract {margin:6px 0}
+  #details {padding-top:4px}
+}
+@media(max-height:510px) and (max-width:720px) and (min-aspect-ratio:13/10) {
+  #inspector {width:38vw;padding:9px;max-height:calc(100dvh - 118px)}
+  #zones {gap:3px 8px; font-size:.66rem}
+  #zones li::before {width:5px;height:5px}
+  .contract .caption,.contract code,#details code {display:none}
+  .contract button:not([hidden]) {height:34px;font-size:.68rem}
+}

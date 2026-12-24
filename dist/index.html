@@ -7,12 +7,16 @@
 <title>Sandfall</title>
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="inspect.css">
 <script type="module" src="host.js"></script>
 </head>
 <body>
 <header>
   <h1><img src="icon.svg" width="32" height="37" alt="">Sandfall</h1>
   <nav aria-label="Playback and help">
+    <button id="inspect" aria-expanded="false" aria-controls="inspector" title="Blood inspector (B)">
+      <svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Blood
+    </button>
     <button id="pause" aria-label="Pause" title="Pause (Space)">
       <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
         <path class="pause" d="M5.5 4.5h4.4v15H5.5zm8.6 0h4.4v15h-4.4z"/>
@@ -29,6 +33,40 @@
 </header>
 <main>
   <canvas id="machine" width="700" height="1024" aria-label="Moving sand machine. Drag the red handles to slide the gate and bucket, pivot the chute or aim the pad. Keyboard controls are in How to play."></canvas>
+  <aside id="inspector" aria-label="Blood inspector" hidden>
+    <div class="engine">
+      <strong>Blood</strong> <span aria-hidden="true">→</span> WebAssembly
+      <span id="status"></span>
+    </div>
+    <div class="inventory">
+      <div class="sum"><strong id="actual"></strong> / <span id="expected"></span> grains</div>
+      <div id="bar" aria-hidden="true"></div>
+      <ul id="zones"></ul>
+    </div>
+    <div id="phases" aria-label="Bucket cycle">
+      <span>Filling</span> → <span>Tipping</span> → <span>Returning</span>
+    </div>
+    <div class="contract">
+      <div class="caption">Runtime contract <small id="checks"></small></div>
+      <code><b>ensures</b> { n =&gt; n == <i>COUNT</i> }</code>
+      <button id="probe" title="Remove one grain from a copy of the counts and run the same Blood contract">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7"/></svg>
+        Test a missing grain
+      </button>
+      <button id="result" hidden aria-label="Dismiss test result">
+        <span role="status"></span>
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <button id="details" aria-haspopup="dialog">
+      <span class="caption">Compiler checks in <code>step()</code> <small>Details ↗</small></span>
+      <span class="report">
+        <span id="sites" aria-hidden="true"></span>
+        <span id="breakdown"></span>
+        <span class="model">✓ &nbsp;Bucket model · 394 transitions checked</span>
+      </span>
+    </button>
+  </aside>
   <p id="problem" role="alert" hidden></p>
 </main>
 <section aria-label="Machine controls" id="controls">
@@ -47,7 +85,7 @@
     Bounce pad<span></span>
   </button>
 </section>
-<dialog aria-labelledby="how">
+<dialog id="instructions" aria-labelledby="how">
   <form method="dialog"><button aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button></form>
   <h2 id="how">How to play</h2>
   <p>Drag the red handles to guide both streams into the bucket. Spills slide down the tray and ride the belt back to the hopper.</p>
@@ -58,6 +96,23 @@
     <dt>Bucket</dt><dd>Slide it under the stream.<kbd>← →</kbd></dd>
   </dl>
   <p>Switch the splitter and pad on or off while the sand runs. Press Space to pause or resume.</p>
+  <p>Press B or select Blood to see where each grain goes and test the count.</p>
+</dialog>
+<dialog id="explain" aria-labelledby="checks-title">
+  <form method="dialog"><button aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button></form>
+  <h2 id="checks-title">What Blood checks</h2>
+  <h3>Grains · live</h3>
+  <p>With the inspector open, Blood recounts the grains after each physics step and checks the machine’s load and return counters. The belt count includes grains flying back to the hopper.</p>
+  <p>The <code>ensures</code> contract requires a total of <span id="limit"></span>. The missing-grain test runs that contract on a copy in a separate WebAssembly instance, leaving the machine untouched.</p>
+  <h3>Bucket · model check</h3>
+  <p>Blood’s <code>verify</code> library tries both load signals in all 197 controller states. These 394 transitions must follow the tilt and timing rules. Once triggered, the bucket tips for 119 ticks and returns for 77.</p>
+  <p>This build test covers the bucket controller. Sand motion and collisions are outside the model.</p>
+  <h3>Physics step · compiler report</h3>
+  <p><code>blood profile sandfall.step --prove</code> shows which operations Blood proved safe in <code>step</code> and where it kept runtime checks before LLVM optimization.</p>
+  <table>
+    <thead><tr><th>Operation</th><th>Proved</th><th>Runtime</th></tr></thead>
+    <tbody id="operations"></tbody>
+  </table>
 </dialog>
 </body>
 </html>

@@ -60,9 +60,21 @@ priv fn knob(mut v: Vec<f32>, x: f64, y: f64, size: f64) {
     shape(mut v, x, y, size, size, 0.0, 4.0, BRASS, 0.0, 0.0, 0.0, 1.0, 2.8)
 }
 
-priv fn grain(mut v: Vec<f32>, x: f64, y: f64, seed: f64, spin: f64) {
+priv fn tint(inspecting: bool, area: Zone) -> f64 {
+    if !inspecting { return 0.0 }
+    match area {
+        .Hopper => 1.0,
+        .Wheel => 2.0,
+        .Stream => 3.0,
+        .Bucket => 4.0,
+        .Tray => 5.0,
+        .Belt => 6.0,
+    }
+}
+
+priv fn grain(mut v: Vec<f32>, x: f64, y: f64, seed: f64, spin: f64, color: f64) {
     let size = 4.3 + 1.68 * seed
-    shape(mut v, x, y, size, size * (0.88 + spin * 0.2), 0.0, 5.0, GOLD, 0.0, 0.0, 0.0, 0.68 + spin * 0.69, 0.0)
+    shape(mut v, x, y, size, size * (0.88 + spin * 0.2), 0.0, 5.0, color, 0.0, 0.0, 0.0, 0.68 + spin * 0.69, 0.0)
 }
 
 priv fn paint(m: Machine) -> Vec<f32> {
@@ -76,7 +88,7 @@ priv fn paint(m: Machine) -> Vec<f32> {
     bucket_back(mut v, m)
     for g in m.grains {
         if g.place is .Reservoir | .Bucket { continue }
-        grain(mut v, g.x, g.y, g.seed, g.spin)
+        grain(mut v, g.x, g.y, g.seed, g.spin, tint(m.inspecting, zone(g.place)))
     }
     for p in m.lifts { cup(mut v, p, 50.0) }
     for p in m.paddles { cup(mut v, p, 51.5) }

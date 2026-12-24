@@ -87,7 +87,7 @@ priv fn bucket(mut v: Vec<f32>, m: Machine) {
     let ry = y - 36.0 * cs
     for g in m.grains {
         if g.place is .Bucket {
-            grain(mut v, x + cs * g.x - sn * g.y, y + sn * g.x + cs * g.y, g.seed, g.spin)
+            grain(mut v, x + cs * g.x - sn * g.y, y + sn * g.x + cs * g.y, g.seed, g.spin, tint(m.inspecting, .Bucket))
         }
     }
     shape(mut v, x - sn * 11.0, y + cs * 11.0, 102.0, 68.0, a, 3.0, BRASS, 3.5, 6.0, 0.78, 1.0, 2.5)

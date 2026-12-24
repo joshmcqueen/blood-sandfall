@@ -1,3 +1,4 @@
+import { inspector } from './inspect.js';
 const $ = (id) => document.getElementById(id);
 // Each Blood draw record consists of three vec4 attributes.
 const FLOATS_PER_INSTANCE = 12;
@@ -100,6 +101,7 @@ async function launch() {
         if (active === ev.pointerId) release();
       };
   window.addEventListener('blur', release);
+  const audit = inspector(wasm.module, value, send, release);
   $('flow').oninput = (ev) => send(4, +ev.target.value);
   for (const [id, code] of [
     ['splitter', 5],
@@ -110,16 +112,19 @@ async function launch() {
     $(id).onclick = () => {
       release();
       send(code);
+      if (code === 8) audit.clearTest();
+      audit.update();
     };
   }
-  const help = document.querySelector('dialog');
-  $('help').onclick = () => help.showModal();
-  help.onclick = (ev) => {
-    if (ev.target !== help) return;
-    const r = help.getBoundingClientRect();
-    if (ev.clientX < r.left || ev.clientY < r.top || ev.clientX > r.right || ev.clientY > r.bottom)
-      help.close();
-  };
+  $('help').onclick = () => $('instructions').showModal();
+  for (const dialog of document.querySelectorAll('dialog')) {
+    dialog.onclick = (ev) => {
+      if (ev.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      if (ev.clientX < r.left || ev.clientY < r.top || ev.clientX > r.right || ev.clientY > r.bottom)
+        dialog.close();
+    };
+  }
   const keys = {
     q: [1, -1],
     w: [1, 1],
@@ -131,9 +136,11 @@ async function launch() {
     ArrowRight: [3, 1],
   };
   window.addEventListener('keydown', (ev) => {
-    if (help.open || ev.altKey || ev.metaKey || ev.ctrlKey) return;
+    if (document.querySelector('dialog[open]') || ev.altKey || ev.metaKey || ev.ctrlKey) return;
     if (ev.target.matches('input') && ev.key.startsWith('Arrow')) return;
-    if (ev.code === 'Space' && !ev.target.matches('button')) {
+    if (ev.code === 'KeyB') {
+      if (!ev.repeat) $('inspect').click();
+    } else if (ev.code === 'Space' && !ev.target.matches('button')) {
       if (!ev.repeat) send(7);
     } else if (Object.hasOwn(keys, ev.key)) send(9, ...keys[ev.key]);
     else return;
@@ -149,12 +156,22 @@ async function launch() {
   sync();
   previous = performance.now();
   function draw(time) {
-    const n = e.sf_frame(handle, (time - previous) * 0.001, ptr, capacity);
+    let n;
+    try {
+      n = e.sf_frame(handle, (time - previous) * 0.001, ptr, capacity);
+    } catch (error) {
+      $('status').textContent = 'Stopped';
+      $('problem').textContent = 'Simulation stopped on a WebAssembly error. Reload to restart.';
+      $('problem').hidden = false;
+      console.error(error);
+      return;
+    }
     previous = time;
     if (data?.buffer !== e.memory.buffer) data = new Float32Array(e.memory.buffer, ptr, capacity);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW, 0, n * FLOATS_PER_INSTANCE);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+    audit.update(time);
     requestAnimationFrame(draw);
   }
   requestAnimationFrame(draw);

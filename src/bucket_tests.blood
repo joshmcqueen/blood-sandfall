@@ -1,0 +1,58 @@
+namespace sandfall
+
+// Tick 0 waits for a full bucket. At 120 Hz the 0.99 s tip lasts 119
+// ticks, then the 0.64 s return lasts 77. Keep the controller's actual
+// floating-point state bit for bit alongside this independent schedule.
+@derive(Copy)
+priv struct Cycle {}
+
+@derive(Copy, Eq, Hash)
+priv struct Moment {
+    tick: u64 = 0
+    elapsed: u64 = 0
+    tip: u64 = 0
+    valid: bool = true
+}
+
+priv fn stage(tick: u64) -> Phase {
+    if tick == 0 { .Filling } else if tick <= 119 { .Tipping } else { .Returning }
+}
+
+impl verify.Model<Moment, bool> for Cycle {
+    fn init(_m: Self, mut out: Vec<Moment>) { out.push(Moment {}) }
+
+    fn actions(_m: Self, _s: Moment, mut out: Vec<bool>) {
+        out.push(false)
+        out.push(true)
+    }
+
+    fn step(_m: Self, s: Moment, full: bool) -> Option<Moment> {
+        let prior = std.f64.from_bits(s.tip)
+        let d = Motion { phase: stage(s.tick), elapsed: std.f64.from_bits(s.elapsed), tip: prior }
+        advance_bucket(mut d, full)
+        let trip = s.tick == 0 && full
+        let next = if (s.tick == 0 && !full) || s.tick == 196 { 0u64 } else { s.tick + 1 }
+        let on_time = match stage(next) {
+            .Filling => d.phase is .Filling && d.tip == 0.0,
+            .Tipping => d.phase is .Tipping && d.tip >= prior,
+            .Returning => d.phase is .Returning && d.tip <= prior,
+        }
+        // No phase decision reads filling time, and tripping resets it.
+        let elapsed = if next == 0 { 0u64 } else { d.elapsed.to_bits() }
+        let turns: u64 = if trip { 1 } else { 0 }
+        let valid = on_time && d.tip >= 0.0 && d.tip <= 2.28 && d.turns == turns
+        .Some(Moment { tick: next, elapsed, tip: d.tip.to_bits(), valid })
+    }
+
+    fn check(_m: Self, s: Moment, mut broken: Vec<verify.FailureId>) {
+        if !s.valid { broken.push(verify.FailureId.invariant("bucket", .Custom("phase or angle"))) }
+    }
+}
+
+test "every bucket transition follows the schedule for either load input" {
+    let model = verify.spec<Cycle, Moment, bool>(Cycle {})
+    let graph = model.explore(.{ deadlock: true, max_states: .Some(256) })
+    assert graph.is_exhausted()
+    assert graph.states_len() == 197
+    assert graph.generated_edges() == 394
+}

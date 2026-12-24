@@ -74,6 +74,15 @@ void main(){
       vec3 sand=mix(vec3(.68,.31,.025),vec3(1.12,.766,.17),clamp(gain*.58+l*.52,0.,1.));
       sand+=vec3(.38,.42,.55)*glint(n,vec3(-.38,-.47,.82),5.);
       sand+=vec3(.13,.14,.075)*(gain-.73)*2.;
+      // Zone tints in the Blood inspector. The hopper stays gold.
+      if(mat>1) {
+        vec3 tint=vec3(1.,.49,.29);
+        if(mat==3) tint=vec3(.33,.85,1.);
+        if(mat==4) tint=vec3(.75,.60,1.);
+        if(mat==5) tint=vec3(1.,.49,.65);
+        if(mat==6) tint=vec3(.28,.94,.71);
+        sand=tint*(.69+.29*l+.22*gain)+.43*glint(n,vec3(-.38,-.47,.82),7.);
+      }
       pixel=vec4(sand*alpha,alpha);
     }else{
       vec3 enamel=vec3(.36,.008,.004)+vec3(.64,.059,.015)*max(0.,l+.19);

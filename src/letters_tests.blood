@@ -1,0 +1,56 @@
+namespace sandfall
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn letter_ticks(mut s: Letters, n: u64) {
+    for _ in 0..n { letter_step(mut s) }
+}
+
+test "letters shed only the brushed beads and reform at new targets" {
+    let s = make_letters()
+    for i in 0..COUNT {
+        let x = 90.0 + (i % 100).to_f64() * 12.0
+        let y = 70.0 + (i / 100).to_f64() * 12.0
+        let seed = wrap(i.to_f64() * 0.61803398875, 1.0)
+        s.beads.push(Letter { x, y, tx: x, ty: y, seed, spin: 1.0 - seed })
+    }
+    scatter(mut s, 90.0, 70.0, 88.0)
+    letter_ticks(mut s, 360)
+    assert s.beads[0].loose && s.beads[0].y > 480.0
+    assert !s.beads[40].loose && s.beads[40].y == 70.0
+    for b in mut s.beads { b.tx = 1400.0 - b.tx }
+    reform(mut s)
+    letter_ticks(mut s, 180)
+    assert s.beads.len() == COUNT
+    for b in s.beads {
+        assert !b.loose && b.x == b.tx && b.y == b.ty
+    }
+    // A new stroke can interrupt a reform in progress.
+    scatter(mut s, 700.0, 200.0, 1000.0)
+    letter_ticks(mut s, 12)
+    reform(mut s)
+    letter_ticks(mut s, 3)
+    scatter(mut s, 700.0, 200.0, 1000.0)
+    s.diameter = 14.0
+    letter_ticks(mut s, 360)
+    let sum_y: f64 = 0.0
+    let speed: f64 = 0.0
+    for b in s.beads {
+        assert b.loose && b.x >= TYPE_LEFT + 7.0 && b.x <= TYPE_RIGHT - 7.0
+        assert b.y >= 7.0 && b.y <= TYPE_FLOOR - 7.0
+        sum_y += b.y
+        speed += b.vy.abs()
+    }
+    // A dense, settled bed occupies much more than a single row of grains.
+    assert sum_y / COUNT.to_f64() < 460.0
+    assert speed / COUNT.to_f64() < 10.0
+}
+
+test "coincident loose beads separate at the edge of the belt" {
+    let s = make_letters()
+    s.diameter = 5.0
+    for _ in 0..2 {
+        s.beads.push(Letter { x: TYPE_RIGHT, y: TYPE_FLOOR, loose: true })
+    }
+    letter_ticks(mut s, 10)
+    assert (s.beads[0].x - s.beads[1].x).abs() > 4.9
+}

@@ -91,6 +91,66 @@ for (let i = 0; i < 5; i++) {
   assert.equal(key(29), 1)
   census()
 }
+
+// Reuse the frame allocation for targets. Move a 2,400-point block
+// from left to right, so the second scatter can only hit the new targets.
+function word(left) {
+  const points = new Float32Array(e.memory.buffer, ptr, 4800)
+  for (let i = 0; i < 2400; i++) {
+    points[i * 2] = left + (i % 80) * 10
+    points[i * 2 + 1] = 80 + Math.floor(i / 80) * 10
+  }
+  return e.sf_word(handle, ptr, points.length, 10)
+}
+function stage() {
+  const n = e.sf_stage(handle, 0.1, 0.6, 110, 15, ptr, floats)
+  if (key(31) === 0) {
+    assert.equal(n, 0)
+    assert.equal(key(33), 0)
+    return
+  }
+  assert(n >= 2400 && n * 12 <= floats)
+  const records = new Float32Array(e.memory.buffer, ptr, n * 12)
+  assert(records.every(Number.isFinite))
+  let grains = 0
+  for (let i = 5; i < records.length; i += 12) if (records[i] === 5) grains++
+  assert.equal(grains, 2400)
+  assert.equal(key(33), grains)
+}
+send(7)
+send(4, 0)
+assert.equal(e.sf_word(handle, ptr, 4799, 10), 0)
+assert.equal(key(31), 0)
+assert.equal(word(50), 1)
+assert.equal(key(31), 1)
+for (let i = 0; i < 15; i++) stage()
+assert.equal(key(31), 2)
+send(12, 160, 200)
+assert(key(32) > 0)
+stage()
+send(13)
+assert.equal(key(32), 0)
+e.memory.grow(1)
+assert.equal(word(510), 1)
+for (let i = 0; i < 15; i++) stage()
+send(12, 1150, 200)
+stage()
+assert(key(32) > 0 && key(32) < 2400)
+send(11) // Interrupt the falling grains and return with the full word.
+assert.equal(key(31), 3)
+assert.equal(word(50), 0)
+for (let i = 0; i < 16 && key(31) === 3; i++) stage()
+assert.equal(key(31), 0)
+assert.deepEqual(census(), [0, 0, 0, 0, 2400, 0])
+assert.equal(key(11), 0)
+assert.equal(key(7), 0)
+assert.equal(key(1), 0.8)
+for (let i = 0; i < 220; i++) {
+  frame(0.1)
+  census()
+}
+assert(key(16) > 0 && key(20) > 0 && key(15) > 0)
+console.log('Blood Type cold start', { returns: key(16), impacts: key(20), tips: key(15) })
 send(10, 0)
 frame(0.1)
 assert.equal(key(29), 0)

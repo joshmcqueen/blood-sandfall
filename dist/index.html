@@ -3,19 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101115">
-<title>Sandfall</title>
-<link rel="icon" href="icon.svg">
+<meta name="theme-color" content="#090909">
+<title>Sandfall · Blood</title>
+<meta name="description" content="A kinetic machine and interactive type sculpture made in Blood. Follow 2,400 grains from the wheel to the letters and back.">
+<link rel="preload" href="fonts/anton-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="drop.svg">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="inspect.css">
+<link rel="stylesheet" href="blood.css">
 <script type="module" src="host.js"></script>
 </head>
 <body>
 <header>
-  <h1><img src="icon.svg" width="32" height="37" alt="">Sandfall</h1>
+  <h1>
+    <img class="mark" src="drop.svg" width="29" height="42" alt="">
+    <img class="glass" src="icon.svg" width="32" height="37" alt="">
+    <button id="sand-tab" aria-pressed="true">Sandfall</button>
+    <button id="type-tab" aria-pressed="false">Blood Type</button>
+  </h1>
   <nav aria-label="Playback and help">
-    <button id="inspect" aria-expanded="false" aria-controls="inspector" title="Blood inspector (B)">
-      <svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Blood
+    <button id="theme" title="Switch to Classic" aria-label="Switch to Classic">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg>
+      <span>Classic</span>
+    </button>
+    <button id="inspect" aria-expanded="false" aria-controls="inspector" title="Inspect the grain count (B)">
+      <svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Inspect
     </button>
     <button id="pause" aria-label="Pause" title="Pause (Space)">
       <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
@@ -32,16 +44,17 @@
   </nav>
 </header>
 <main>
-  <canvas id="machine" width="700" height="1024" aria-label="Moving sand machine. Drag the red handles to slide the gate and bucket, pivot the chute or aim the pad. Keyboard controls are in How to play."></canvas>
+  <div id="rig"><canvas id="machine" width="700" height="1024" aria-label="Moving sand machine. Drag the red handles to slide the gate and bucket, pivot the chute or aim the pad. Keyboard controls are in How to play."></canvas></div>
   <aside id="inspector" aria-label="Blood inspector" hidden>
     <div class="engine">
-      <strong>Blood</strong> <span aria-hidden="true">→</span> WebAssembly
+      <span class="runtime"><strong>Blood</strong> → WebAssembly</span><span class="counter-label">Grain count</span>
       <span id="status"></span>
     </div>
     <div class="inventory">
-      <div class="sum"><strong id="actual"></strong> / <span id="expected"></span> grains</div>
+      <div class="sum"><strong id="actual"></strong> / <span id="expected"></span> <span class="grain-unit">grains</span></div>
       <div id="bar" aria-hidden="true"></div>
       <ul id="zones"></ul>
+      <button type="button" id="colors" aria-pressed="false">Zone colors</button>
     </div>
     <div id="phases" aria-label="Bucket cycle">
       <span>Filling</span> → <span>Tipping</span> → <span>Returning</span>
@@ -49,7 +62,7 @@
     <div class="contract">
       <div class="caption">Runtime contract <small id="checks"></small></div>
       <code><b>ensures</b> { n =&gt; n == <i>COUNT</i> }</code>
-      <button id="probe" title="Remove one grain from a copy of the counts and run the same Blood contract">
+      <button class="stamp" id="probe" title="Remove one grain from a copy of the counts and run the same Blood contract">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7"/></svg>
         Test a missing grain
       </button>
@@ -69,6 +82,16 @@
   </aside>
   <p id="problem" role="alert" hidden></p>
 </main>
+<section id="type-ui" aria-label="Blood Type" hidden>
+  <p id="hint">type a word. drag to break it.</p>
+  <div id="type-stage" aria-hidden="true"></div>
+  <div id="type-controls">
+    <label for="word"><span aria-hidden="true">&gt;</span><input id="word" aria-label="Word to build from grains" value="BLOOD" maxlength="12" placeholder="TYPE HERE" spellcheck="false" autocapitalize="characters" autocomplete="off" enterkeyhint="done"></label>
+    <output id="type-count"></output>
+    <button id="reform" class="stamp">Reform</button>
+  </div>
+  <span id="brush" hidden></span>
+</section>
 <section aria-label="Machine controls" id="controls">
   <label for="flow">
     <svg viewBox="0 0 26 26"><path d="M2 5h22l-7.5 9h-7zM9.5 14h7M11 18v1m4-1v2m-3 2v.3" stroke-linejoin="round"/></svg>
@@ -96,7 +119,8 @@
     <dt>Bucket</dt><dd>Slide it under the stream.<kbd>← →</kbd></dd>
   </dl>
   <p>Switch the splitter and pad on or off while the sand runs. Press Space to pause or resume.</p>
-  <p>Press B or select Blood to see where each grain goes and test the count.</p>
+  <p>Press B or choose Inspect to test the count. Turn on Zone colors to trace the grain paths.</p>
+  <p>Choose Blood Type to turn the grains into letters. Type a word, drag to scatter it and press Reform to gather it again. Returning to Sandfall restarts the machine at 80% flow.</p>
 </dialog>
 <dialog id="explain" aria-labelledby="checks-title">
   <form method="dialog"><button aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button></form>

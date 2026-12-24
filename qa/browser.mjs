@@ -3,8 +3,11 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launch, open } from './chrome.mjs'
 
-const [url, output = 'qa/captures'] = process.argv.slice(2)
-if (!url) throw Error('usage: node qa/browser.mjs URL [output_directory]')
+const [input, output = 'qa/captures'] = process.argv.slice(2)
+if (!input) throw Error('usage: node qa/browser.mjs URL [output_directory]')
+const base = new URL(input)
+base.searchParams.delete('blood')
+const url = base.href
 await mkdir(output, { recursive: true })
 
 // Observe the real draw calls from the test process without a debug path in the app.
@@ -27,7 +30,13 @@ function observe() {
             ...e,
             sf_start(...options) {
               const h = e.sf_start(...options)
+              qa.scene = () => ({
+                mode: e.sf_value(h, 31),
+                loose: e.sf_value(h, 32),
+                count: e.sf_value(h, 33),
+              })
               qa.state = () => ({
+                hopper: e.sf_value(h, 10),
                 speed: e.sf_value(h, 11),
                 direct: e.sf_value(h, 12),
                 rebounds: e.sf_value(h, 13),
@@ -35,6 +44,7 @@ function observe() {
                 tips: e.sf_value(h, 15),
                 returned: e.sf_value(h, 16),
                 collected: e.sf_value(h, 17),
+                bucket: e.sf_value(h, 18),
                 impacts: e.sf_value(h, 20),
               })
               return h
@@ -53,6 +63,11 @@ function observe() {
   gl.drawArraysInstanced = function (mode, first, vertices, count) {
     qa.count = count
     if (qa.timing) qa.times.push(performance.now())
+    if (qa.trace) {
+      const { mode, count } = qa.scene()
+      const prev = qa.trace.at(-1)
+      if (prev?.mode !== mode || prev.count !== count) qa.trace.push({ mode, count })
+    }
     return draw.call(this, mode, first, vertices, count)
   }
   qa.handles = () => {
@@ -84,11 +99,13 @@ try {
     const flow = () => page.locator('#flow').inputValue().then(Number)
     const installed = async (selector) => (await page.getAttribute(selector, 'aria-pressed')) === 'true'
     const signature = () => page.evaluate(() => window.qa.signature())
-    async function drag(x, y, dx, dy, { steps = 12, cancel = false, duration = 180 } = {}) {
-      const box = await page.locator('#machine').boundingBox()
+    const inspecting = () => page.isVisible('#inspector')
+    const hasClass = (name) => page.evaluate((c) => document.body.classList.contains(c), name)
+    async function drag(x, y, dx, dy, { steps = 12, cancel = false, duration = 180, letters = false } = {}) {
+      const box = await page.locator(letters ? '#type-stage' : '#machine').boundingBox()
       const point = (fraction) => ({
-        x: box.x + (box.width * (x - 34 + dx * fraction)) / 700,
-        y: box.y + (box.height * (y + dy * fraction)) / 1024,
+        x: box.x + (box.width * (x - (letters ? 0 : 34) + dx * fraction)) / (letters ? 1400 : 700),
+        y: box.y + (box.height * (y + dy * fraction)) / (letters ? 650 : 1024),
       })
       const send = (type, at) =>
         cdp.send('Input.dispatchTouchEvent', {
@@ -139,6 +156,77 @@ try {
       await page.waitForTimeout(240)
       assert.notEqual(await signature(), before, 'expected machine to be moving')
     }
+    async function typeRoundTrip() {
+      // Start closed on desktop and open on mobile, opposite the default.
+      await page.setViewportSize({ width: w, height: h })
+      if (touch) await press('#inspect')
+      assert.equal(await inspecting(), touch)
+      await press('#pause')
+      await page.locator('#flow').focus()
+      await page.keyboard.press('Home')
+      assert.equal(await flow(), 0)
+      await page.evaluate(() => { window.qa.trace = [] })
+      await press('#type-tab')
+      await page.waitForFunction(() => window.qa.scene().mode === 2)
+      assert.ok(await hasClass('typing'))
+      const word = page.locator('#word')
+      assert.equal(await word.inputValue(), 'BLOOD')
+      await shot('type')
+
+      // Use real key presses so the machine's B, W, A and Z shortcuts could interfere.
+      for (const text of ['bwaz', 'blood']) {
+        await word.focus()
+        await word.selectText()
+        await page.keyboard.type(text)
+        assert.equal(await word.inputValue(), text.toUpperCase())
+      }
+      assert.equal(await flow(), 0)
+      await page.waitForTimeout(850)
+      const scatter = () => drag(120, 255, 1160, 10, { letters: true, steps: 24, duration: 300 })
+      await scatter()
+      await page.waitForFunction(() => window.qa.scene().loose > 0)
+      await shot('scattered')
+      if (touch) {
+        await page.setViewportSize({ width: h, height: w })
+        await page.waitForFunction(() => {
+          const el = document.getElementById('machine')
+          return el.width > el.height && el.clientWidth > el.clientHeight
+        })
+        await page.waitForTimeout(200)
+        await shot('type-landscape')
+        assert.equal(await word.inputValue(), 'BLOOD')
+        assert.ok(await page.evaluate(() => window.qa.scene().loose > 0))
+        await page.setViewportSize({ width: w, height: h })
+      }
+      await press('#reform')
+      await page.waitForFunction(() => window.qa.scene().loose === 0)
+      await page.waitForTimeout(850)
+      await scatter()
+      assert.ok(await page.evaluate(() => window.qa.scene().loose > 0))
+      await press('#sand-tab')
+      await page.waitForFunction(() => window.qa.scene().mode === 0 && !document.body.classList.contains('typing'))
+      const trace = await page.evaluate(() => {
+        const phases = window.qa.trace
+        window.qa.trace = null
+        return phases.filter((p) => p.mode !== 0)
+      })
+      assert.deepEqual(trace, [1, 2, 3].map((mode) => ({ mode, count: 2400 })))
+      assert.equal(await inspecting(), touch)
+      assert.equal(await flow(), 80)
+      assert.ok(await installed('#splitter'))
+      assert.ok(await installed('#pad'))
+      const cold = await page.evaluate(() => window.qa.state())
+      assert.equal(cold.speed, 0)
+      assert.equal(cold.hopper + cold.bucket + cold.returned, 0)
+      await shot('cold-start')
+      await page.waitForFunction(() => window.qa.state().collected > 0)
+      if (!touch) {
+        await page.waitForFunction(() => {
+          const s = window.qa.state()
+          return s.returned > 0 && s.speed > 0
+        }, null, { timeout: 15000 })
+      }
+    }
     try {
       await page.waitForFunction(() => window.qa.count > 0)
       await page.waitForTimeout(500)
@@ -157,6 +245,9 @@ try {
           }
         }),
       )
+      assert.equal(await hasClass('classic'), false)
+      assert.equal(await hasClass('zones'), false)
+      assert.equal(await inspecting(), !touch, 'initial inspector layout')
       await shot('opening')
       await ensureRunning()
       const initialFlow = await flow()
@@ -212,6 +303,13 @@ try {
       const paused = await signature()
       await page.waitForTimeout(160)
       assert.equal(await signature(), paused, 'motion while paused')
+      await press('#theme')
+      assert.ok(await hasClass('classic'))
+      assert.equal(await inspecting(), !touch)
+      await shot('classic')
+      await press('#theme')
+      assert.equal(await hasClass('classic'), false)
+      assert.equal(await signature(), paused, 'theme switch changed paused state')
       await press('#pause')
       await ensureRunning()
       await page.locator('#flow').focus()
@@ -246,6 +344,7 @@ try {
       await page.setViewportSize(touch ? { width: h, height: w } : { width: 920, height: 600 })
       await page.waitForTimeout(330)
       assert.equal(await flow(), after)
+      assert.equal(await inspecting(), !touch, 'resize changed initial inspector setting')
       assert.equal(await installed('#splitter'), false)
       await ensureRunning()
       if (touch) {
@@ -267,7 +366,12 @@ try {
       await shot('help')
       await press('#instructions button')
       await press('#reset')
+      if (await inspecting()) {
+        await press('#inspect')
+        assert.equal(await inspecting(), false)
+      }
       await press('#inspect')
+      assert.ok(await inspecting())
       await page.waitForSelector('#sites i', { state: 'attached' })
       await page.waitForFunction(() => document.querySelector('#actual').textContent === '2,400')
       const counts = () => page.locator('#zones li span').allTextContents()
@@ -277,6 +381,13 @@ try {
       assert.equal(bins.map(readNumber).reduce((a, b) => a + b), 2400)
       assert.equal(await page.locator('#phases .active').count(), 1)
       await shot('inspect')
+      await press('#colors')
+      assert.ok(await hasClass('zones'))
+      assert.ok(await installed('#colors'))
+      await shot('zone-colors')
+      await press('#colors')
+      assert.equal(await hasClass('zones'), false)
+      assert.equal(await installed('#colors'), false)
       await press('#probe')
       assert.match(await page.locator('#result').innerText(), /2,399 rejected/)
       await ensureRunning()
@@ -300,11 +411,35 @@ try {
       await page.waitForTimeout(300)
       await shot('inspect-resized')
       assert.equal(await installed('#splitter'), false)
+      assert.ok(await inspecting())
       await press('#probe')
       assert.match(await page.locator('#result').innerText(), /2,399 rejected/)
       await page.keyboard.press('b')
       assert.equal(await page.isVisible('#inspector'), false)
       await ensureRunning()
+      await typeRoundTrip()
+      const direct = new URL(url)
+      direct.searchParams.set('blood', '')
+      await page.goto(direct.href)
+      await page.waitForFunction(() => window.qa.count > 0)
+      assert.ok(await inspecting(), '?blood should open the inspector on any screen')
+      // A second trip with reduced motion should keep the selected finish,
+      // inspector and optional grain colors. Empty ink must not trap a player.
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await press('#theme')
+      await press('#colors')
+      await press('#type-tab')
+      await page.waitForSelector('#sand-tab:enabled')
+      const word = page.locator('#word')
+      await word.fill('sandfall')
+      await word.fill('\u200b')
+      assert.equal(await word.inputValue(), 'SANDFALL')
+      await press('#sand-tab')
+      await page.waitForSelector('body.classic.inspect.zones:not(.typing)')
+      assert.ok(await inspecting())
+      assert.equal(await flow(), 80)
+      await page.keyboard.press('b')
+      assert.equal(await inspecting(), false)
       assert.deepEqual(errors, [])
       console.log(name, 'passed')
     } catch (err) {

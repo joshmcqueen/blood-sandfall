@@ -1,4 +1,5 @@
 import { inspector } from './inspect.js';
+import { targets } from './word.js';
 const $ = (id) => document.getElementById(id);
 // Each Blood draw record consists of three vec4 attributes.
 const FLOATS_PER_INSTANCE = 12;
@@ -47,7 +48,16 @@ async function launch() {
   const e = wasm.instance.exports;
   e.__wasm_call_ctors?.();
   const capacity = MAX_INSTANCES * FLOATS_PER_INSTANCE;
-  const ptr = e.blood_alloc(MAX_INSTANCES * STRIDE, 16) >>> 0;
+  // Both passes coexist only during the seamless transfer. Never alias
+  // Wasm's machine frame with the outline or the type frame.
+  const ptr = e.blood_alloc(2 * MAX_INSTANCES * STRIDE, 16) >>> 0;
+  const typePtr = ptr + MAX_INSTANCES * STRIDE;
+  const uniform = (name) => gl.getUniformLocation(program, name);
+  const projection = uniform('projection');
+  const blood = uniform('bloodTheme');
+  const alpha = uniform('structureAlpha');
+  const empty = uniform('emptyMachine');
+  const zones = uniform('zoneColors');
   let data, previous;
   const handle = e.sf_start();
   if (!handle || !ptr) throw Error('The machine could not start.');
@@ -76,23 +86,59 @@ async function launch() {
       (1024 * (event.clientY - box.top)) / box.height,
     );
   }
-  let active;
+  const stage = $('type-stage');
+  const brush = $('brush');
+  const body = document.body;
+  const word = $('word');
+  const count = value(28);
+  const description = canvas.getAttribute('aria-label');
+  let typing = false;
+  let classic = false;
+  let active, lastPoint;
+  function stroke(ev, down) {
+    const rect = stage.getBoundingClientRect();
+    const unit = rect.width / 1400;
+    const x = (ev.clientX - rect.left) / unit;
+    const y = (ev.clientY - rect.top) / unit;
+    if (ev.pointerType !== 'touch') {
+      brush.hidden = x < 0 || x > 1400 || y < 0 || y > 590;
+      canvas.style.cursor = brush.hidden ? 'auto' : 'none';
+      brush.style.width = 136 * unit + 'px';
+      brush.style.left = ev.clientX + 'px';
+      brush.style.top = ev.clientY + 'px';
+    }
+    if (!down) return;
+    const [a, b] = lastPoint ?? [x, y];
+    const steps = Math.min(48, 1 + Math.floor(Math.hypot(x - a, y - b) / 36));
+    for (let i = 1; i <= steps; i++) {
+      e.sf_input(handle, 12, a + (x - a) * i / steps, b + (y - b) * i / steps);
+    }
+    lastPoint = [x, y];
+  }
+  canvas.onpointerleave = () => { brush.hidden = true; };
   canvas.onpointerdown = (ev) => {
-    if (active != null || ev.button !== 0 || !pointer(ev, 1)) return;
+    if (active != null || ev.button !== 0) return;
+    if (typing) {
+      if (value(31) !== 2) return;
+      stroke(ev, true);
+    } else if (!pointer(ev, 1)) return;
     active = ev.pointerId;
     canvas.setPointerCapture(active);
-    canvas.style.cursor = 'grabbing';
+    if (!typing) canvas.style.cursor = 'grabbing';
   };
   canvas.onpointermove = (ev) => {
-    if (active === ev.pointerId) pointer(ev, 2);
+    if (typing && !body.classList.contains('dropping')) stroke(ev, active === ev.pointerId);
+    else if (typing) return;
+    else if (active === ev.pointerId) pointer(ev, 2);
     else if (active == null) canvas.style.cursor = pointer(ev, 0) ? 'grab' : 'default';
   };
   function release() {
     if (active == null) return;
     if (canvas.hasPointerCapture(active)) canvas.releasePointerCapture(active);
     active = null;
-    canvas.style.cursor = 'default';
-    send(3);
+    canvas.style.cursor = typing && !brush.hidden ? 'none' : 'default';
+    lastPoint = null;
+    if (!typing) send(3);
   }
   canvas.onpointerup =
     canvas.onpointercancel =
@@ -102,6 +148,94 @@ async function launch() {
       };
   window.addEventListener('blur', release);
   const audit = inspector(wasm.module, value, send, release);
+  function setTheme() {
+    body.classList.toggle('classic', classic);
+    const label = classic ? 'Blood' : 'Classic';
+    $('theme').querySelector('span').textContent = label;
+    $('theme').title = 'Switch to ' + label;
+    $('theme').setAttribute('aria-label', $('theme').title);
+    document.querySelector('meta[name="theme-color"]').content = classic && !typing ? '#101115' : '#090909';
+  }
+  $('theme').onclick = () => {
+    release();
+    classic = !classic;
+    setTheme();
+  };
+  let lastWord = word.value;
+  function writeWord() {
+    const shape = targets(word.value, count);
+    if (!shape) return false;
+    new Float32Array(e.memory.buffer, typePtr, shape.points.length).set(shape.points);
+    if (!e.sf_word(handle, typePtr, shape.points.length, shape.diameter)) return false;
+    lastWord = word.value;
+    return true;
+  }
+  function setScene(inType) {
+    typing = inType;
+    body.classList.toggle('typing', typing);
+    setTheme();
+    $('type-ui').hidden = !typing;
+    $('sand-tab').setAttribute('aria-pressed', !typing);
+    $('type-tab').setAttribute('aria-pressed', typing);
+    $('type-tab').disabled = typing;
+    $('sand-tab').disabled = true;
+    $('sand-tab').textContent = 'Sandfall';
+    if (typing) {
+      const note = document.createElement('small');
+      note.textContent = 'restart at 80%';
+      $('sand-tab').append(note);
+    }
+    canvas.setAttribute('aria-label', typing ? 'Blood Type. Drag through the letters to scatter the grains.' : description);
+    canvas.style.cursor = 'auto';
+    brush.hidden = true;
+    audit.clearTest();
+    sync();
+    audit.update();
+    resize();
+  }
+  $('sand-tab').disabled = true;
+  const displayReady = document.fonts.load('400 400px Anton').catch(() => {});
+  $('type-tab').onclick = async () => {
+    if (typing) return;
+    await displayReady;
+    release();
+    if (!writeWord()) return;
+    setScene(true);
+    $('type-count').textContent = value(33).toLocaleString('en-US') + ' grains';
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      word.focus({ preventScroll: true });
+      word.select();
+    }
+  };
+  $('sand-tab').onclick = () => {
+    if (value(31) !== 2) return;
+    release();
+    word.blur();
+    $('sand-tab').disabled = true;
+    $('type-ui').inert = true;
+    body.classList.add('dropping');
+    brush.hidden = true;
+    e.sf_input(handle, 11, 0, 0);
+  };
+  word.oninput = (ev) => {
+    if (ev.isComposing) return;
+    const start = word.selectionStart;
+    const end = word.selectionEnd;
+    word.value = word.value.toUpperCase().slice(0, word.maxLength);
+    word.setSelectionRange(start, end);
+    if (word.value.trim() && !writeWord()) word.value = lastWord;
+  };
+  word.oncompositionend = () => word.oninput({});
+  word.onblur = () => {
+    if (!word.value.trim()) word.value = lastWord;
+  };
+  word.onkeydown = (ev) => {
+    if (ev.key === 'Enter' && !ev.isComposing) word.blur();
+  };
+  $('reform').onclick = () => {
+    release();
+    e.sf_input(handle, 13, 0, 0);
+  };
   $('flow').oninput = (ev) => send(4, +ev.target.value);
   for (const [id, code] of [
     ['splitter', 5],
@@ -136,7 +270,7 @@ async function launch() {
     ArrowRight: [3, 1],
   };
   window.addEventListener('keydown', (ev) => {
-    if (document.querySelector('dialog[open]') || ev.altKey || ev.metaKey || ev.ctrlKey) return;
+    if (typing || document.querySelector('dialog[open]') || ev.altKey || ev.metaKey || ev.ctrlKey) return;
     if (ev.target.matches('input') && ev.key.startsWith('Arrow')) return;
     if (ev.code === 'KeyB') {
       if (!ev.repeat) $('inspect').click();
@@ -146,19 +280,79 @@ async function launch() {
     else return;
     ev.preventDefault();
   });
-  new ResizeObserver(() => {
+  // Both drawing spaces map into the same canvas, which expands only for
+  // Blood Type. Their relative transform also places the traveling grains.
+  let layout;
+  function resize() {
     release();
-    const width = Math.round(canvas.clientWidth * Math.min(3, Math.max(1.6, devicePixelRatio)));
-    canvas.width = width;
-    canvas.height = Math.round((width * 1024) / 700);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-  }).observe(canvas);
-  sync();
-  previous = performance.now();
+    const dpr = Math.min(3, Math.max(1.75, devicePixelRatio));
+    const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      gl.viewport(0, 0, width, height);
+    }
+    if (!typing) {
+      layout = { rig: [2 / 700, -2 / 1024, -768 / 700, 1] };
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const machine = $('rig').getBoundingClientRect();
+    const letters = stage.getBoundingClientRect();
+    const ms = machine.width / 700;
+    const ts = letters.width / 1400;
+    const x = machine.left - 34 * ms;
+    const y = machine.top;
+    function view(scale, left, top) {
+      return [2 * scale / rect.width, -2 * scale / rect.height,
+        2 * (left - rect.left) / rect.width - 1, 1 - 2 * (top - rect.top) / rect.height];
+    }
+    layout = {
+      rig: view(ms, x, y),
+      type: view(ts, letters.left, letters.top),
+      transfer: [ms / ts, (x - letters.left) / ts, (y - letters.top) / ts],
+    };
+  }
+  const observer = new ResizeObserver(resize);
+  for (const element of [canvas, stage, $('rig')]) observer.observe(element);
+  function batch(n, offset, view, opacity, hideGrains, isBlood) {
+    if (data?.buffer !== e.memory.buffer) data = new Float32Array(e.memory.buffer, ptr, capacity * 2);
+    gl.uniform4fv(projection, view);
+    gl.uniform1i(blood, isBlood);
+    gl.uniform1i(empty, hideGrains);
+    gl.uniform1f(alpha, opacity);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW, offset, n * FLOATS_PER_INSTANCE);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+  }
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   function draw(time) {
-    let n;
+    const seconds = (time - previous) * 0.001;
+    previous = time;
     try {
-      n = e.sf_frame(handle, (time - previous) * 0.001, ptr, capacity);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1i(zones, !typing && body.classList.contains('zones'));
+      if (typing) {
+        let n = e.sf_stage(handle, seconds, ...layout.transfer, typePtr, capacity);
+        if (reduced.matches) {
+          for (let i = 0; i < 12 && n && value(31) !== 2; i++)
+            n = e.sf_stage(handle, 0.12, ...layout.transfer, typePtr, capacity);
+        }
+        if (n) {
+          const progress = value(34);
+          if (progress < 1) batch(e.sf_frame(handle, 0, ptr, capacity), 0, layout.rig, 1 - progress, true, !classic);
+          batch(n, capacity, layout.type, progress, false, true);
+          if ($('sand-tab').disabled && value(31) === 2) $('sand-tab').disabled = false;
+        } else {
+          body.classList.remove('dropping');
+          $('type-ui').inert = false;
+          setScene(false);
+        }
+      }
+      if (!typing) {
+        batch(e.sf_frame(handle, seconds, ptr, capacity), 0, layout.rig, 1, false, !classic);
+        audit.update(time);
+      }
     } catch (error) {
       $('status').textContent = 'Stopped';
       $('problem').textContent = 'Simulation stopped on a WebAssembly error. Reload to restart.';
@@ -166,14 +360,11 @@ async function launch() {
       console.error(error);
       return;
     }
-    previous = time;
-    if (data?.buffer !== e.memory.buffer) data = new Float32Array(e.memory.buffer, ptr, capacity);
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW, 0, n * FLOATS_PER_INSTANCE);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
-    audit.update(time);
     requestAnimationFrame(draw);
   }
+  resize();
+  sync();
+  previous = performance.now();
   requestAnimationFrame(draw);
 }
 launch().catch((error) => {

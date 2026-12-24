@@ -6,6 +6,9 @@ flat in vec2 halfSize;
 flat in vec2 rot;
 flat in vec3 props;
 flat in vec4 trim;
+uniform bool bloodTheme;
+uniform bool zoneColors;
+uniform float structureAlpha;
 out vec4 pixel;
 
 float noiseAt(vec2 p) {
@@ -52,7 +55,71 @@ vec2 rotate(vec2 v) { return mat2(rot,vec2(-rot.y,rot.x))*v; }
 vec2 unrotate(vec2 v){ return mat2(rot,vec2(-rot.y,rot.x))*-v + 2.*rot.x*v; }
 float bell(float x,float width){ float a=x/width;return exp(-a*a); }
 float glint(vec3 n, vec3 h, float shine){return pow(max(0.,dot(n,normalize(h))),shine);}
-void main(){
+
+// Keep the screen fixed to the print while the metal turns beneath it.
+// A rotated grid and small variations in dot size break up long rows.
+float halftone(float tone, float aa) {
+  float pitch=clamp(2.85/aa,3.3,6.0);
+  vec2 p=mat2(.9063,.4226,-.4226,.9063)*gl_FragCoord.xy/pitch;
+  vec2 waves=cos(p*6.2831853);
+  float threshold=.5-.25*(waves.x+waves.y);
+  threshold+=.21*(noiseAt(floor(p+.5))-.5)+.12*(noiseAt(gl_FragCoord.xy)-.5);
+  float t=clamp(tone,0.,1.);
+  float ink=smoothstep(-.47/pitch,.47/pitch,t-threshold);
+  return mix(t,ink,.83);
+}
+
+// Shape the reflections before screening. In particular the hopper and
+// bucket reflect two narrow strips around their curved, tapered faces.
+vec3 silver(int kind, int mat, vec2 st, vec3 n, float d, float roll, float aa) {
+  if(mat==7) return vec3(.016);
+  float key=dot(n,normalize(vec3(-.46,-.78,.55)));
+  float strip=halfSize.x<halfSize.y ? st.x : st.y;
+  float t=.16+.47*bell(strip+.42,.48)+.16*bell(strip-.7,.27);
+  if(kind==3) {
+    float x=st.x/mix(1.,trim.y,.5+.5*st.y);
+    if(halfSize.x>120.) {
+      t=.036+.62*bell(x+.65,.28)+.57*bell(x-.72,.27);
+    } else {
+      t=.076+.68*bell(x+.39,.37)+.29*bell(x-.79,.18);
+    }
+  } else if(kind==8) {
+    t=.062+.49*bell(st.x+.57,.19)+.34*bell(st.x-.86,.15);
+  } else if(kind==1 || kind==7) {
+    t=.13+.65*bell(st.y+.37*st.x+.47,.53);
+  } else if(kind==2 || kind==9) {
+    t=.20+.59*bell(abs(st.y+.42*st.x)-.75,.29);
+  }
+  if(mat==1) t*=.39;
+  if(mat==2) t+=.17;
+  if(mat==3) t=.07+.51*bell(st.x+.85,.12)+.5*bell(st.x+.16,.16)+.51*bell(st.x-.7,.13);
+  if(mat==4) t*=.085;
+  if(mat==5) t*=.24;
+  if(mat==6) t=.55+.42*t;
+  t*=trim.z*(1.-.77*roll);
+  t+=bell(roll-.52,.25)*max(0.,key)*.67;
+  float ink=halftone(t,aa);
+  // A fine continuous cut line keeps thin edges legible on small screens.
+  float rim=1.-smoothstep(.26,1.12,abs(d+.67*aa)/max(.78,aa));
+  ink=max(ink,rim*(mat==4 || mat==5 ? .46 : .82+.17*key));
+  return mix(vec3(.026,.023,.024),vec3(1.,.99,.965),ink);
+}
+
+vec3 ruby(vec2 st, float r, float l, float aa, bool handle) {
+  float u=aa/halfSize.x;
+  float light=smoothstep(-.48,.71,l);
+  if(handle) light=mix(light,halftone(light,aa),.34);
+  vec3 red=mix(vec3(.24,.002,.015),vec3(1.,.039,.066),light);
+  red+=vec3(.64,.055,.034)*bell(r-.89,.104);
+  red+=vec3(.26,.19,.16)*bell(st.y+.61,.24)*bell(st.x+.22,.54);
+  // Filter the pin light even when a falling bead is only a few pixels wide.
+  float spot=length(st+vec2(.28,.36));
+  float glare=1.-smoothstep(.19-.6*u,.27+.6*u,spot);
+  red+=vec3(.27,.93,.84)*(glare+.28*bell(spot,.39));
+  return red;
+}
+
+void shade(){
   int kind=int(props.x);
   int mat=int(props.y);
   float bevel=props.z;
@@ -70,12 +137,16 @@ void main(){
     float alpha=clamp(.5-edge/aa,0.,1.);
     vec3 n=vec3(st,sqrt(max(0.,1.-r*r)));
     float l=dot(n,vec3(-.39,-.72,.56));
+    if(bloodTheme && (kind==4 || !zoneColors || mat==0)){
+      pixel=vec4(ruby(st,r,l,aa,kind==4)*alpha,alpha);
+      return;
+    }
     if(kind==5) {
       vec3 sand=mix(vec3(.68,.31,.025),vec3(1.12,.766,.17),clamp(gain*.58+l*.52,0.,1.));
       sand+=vec3(.38,.42,.55)*glint(n,vec3(-.38,-.47,.82),5.);
       sand+=vec3(.13,.14,.075)*(gain-.73)*2.;
       // Zone tints in the Blood inspector. The hopper stays gold.
-      if(mat>1) {
+      if(zoneColors && mat>1) {
         vec3 tint=vec3(1.,.49,.29);
         if(mat==3) tint=vec3(.33,.85,1.);
         if(mat==4) tint=vec3(.75,.60,1.);
@@ -116,6 +187,11 @@ void main(){
   if(kind==3 && trim.x>4.) bend=rotate(vec2(.62*st.x,.035*st.y));
   if(kind==1) bend=rotate(st)*.16;
   vec3 n=normalize(vec3(grad*sin(roll*1.41)+bend,cos(roll*1.41)));
+  if(bloodTheme){
+    vec3 ink=silver(kind,mat,st,n,d,roll,aa);
+    pixel=vec4(ink*alpha+vec3(.041)*side,alpha+side+shadow);
+    return;
+  }
   vec2 tex=local;
   if(halfSize.x<halfSize.y*.6) tex=local.yx;
   float dust=noiseAt(floor(local*1.43))-.5;
@@ -157,4 +233,9 @@ void main(){
   }
   color*=1.-.23*roll*roll;
   pixel=vec4(max(vec3(0.),color)*alpha+base*.24*side,alpha+side+shadow);
+}
+
+void main(){
+  shade();
+  if(int(props.x)!=5) pixel*=structureAlpha;
 }

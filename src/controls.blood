@@ -41,6 +41,15 @@ priv fn setting(c: Settings, key: u32) -> f64 {
 }
 
 priv fn command(mut m: Machine, action: u32, x: f64, y: f64) -> u32 {
+    if !(m.show.scene is .Machine) {
+        match action {
+            11 => { drop_word(mut m) },
+            12 if m.show.scene is .Word => { scatter(mut m.show.letters, x, y, 68.0) },
+            13 if m.show.scene is .Word => { reform(mut m.show.letters) },
+            _ => {},
+        }
+        return 0
+    }
     match action {
         0 => { return hit(m.controls, x, y) },
         1 => {
@@ -118,6 +127,15 @@ pub fn value(h: u64, key: u32) -> f64 {
             27 => m.census.total.to_f64(),
             28 => COUNT.to_f64(),
             29 => m.checks.to_f64(),
+            31 => match m.show.scene {
+                .Machine => 0.0,
+                .Gathering => 1.0,
+                .Word => 2.0,
+                .Dropping => 3.0,
+            },
+            32 => loose_count(m.show.letters).to_f64(),
+            33 => m.show.letters.beads.len().to_f64(),
+            34 => visibility(m.show),
             30 => match m.drive.phase {
                 .Filling => 0.0,
                 .Tipping => 1.0,

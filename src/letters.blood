@@ -1,0 +1,177 @@
+namespace sandfall
+
+// Each bead keeps its own destination even while it is loose on the belt.
+priv struct Letter {
+    x: f64 = 0.0
+    y: f64 = 0.0
+    vx: f64 = 0.0
+    vy: f64 = 0.0
+    old_y: f64 = 0.0
+    tx: f64 = 0.0
+    ty: f64 = 0.0
+    seed: f64 = 0.0
+    spin: f64 = 0.0
+    loose: bool = false
+    link: u64 = COUNT
+}
+
+priv struct Letters {
+    beads: Vec<Letter> = []
+    diameter: f64 = 11.0
+    grid: Vec<u64> = []
+}
+
+const TYPE_LEFT: f64 = 25.0
+const TYPE_RIGHT: f64 = 1375.0
+const TYPE_FLOOR: f64 = 565.0
+
+// One spare cell on each side keeps the neighbour search in bounds.
+priv fn grid_span(length: f64, diameter: f64) -> u64 {
+    (length / diameter).to_u64() + 3
+}
+
+priv fn make_letters() -> Letters {
+    let cells = grid_span(TYPE_RIGHT - TYPE_LEFT, 5.0) * grid_span(TYPE_FLOOR, 5.0)
+    let s = Letters { beads: Vec.with_capacity<Letter>(COUNT), grid: Vec.with_capacity<u64>(cells) }
+    for _ in 0..cells { s.grid.push(COUNT) }
+    s
+}
+
+priv fn scatter(mut s: Letters, x: f64, y: f64, radius: f64) {
+    if radius <= 0.0 { return }
+    for b in mut s.beads {
+        let dx = b.x - x
+        let dy = b.y - y
+        let rr = dx * dx + dy * dy
+        if rr > radius * radius { continue }
+        let distance = rr.sqrt()
+        let kick = (1.0 - 0.75 * distance / radius) * (175.0 + 135.0 * b.seed)
+        let impulse = kick / distance.max(0.5)
+        b.vx = (0.22 * b.vx + dx * impulse + (b.spin - 0.5) * 125.0).clamp(-430.0, 430.0)
+        b.vy = (0.16 * b.vy + dy * impulse - 65.0 - b.spin * 100.0).clamp(-440.0, 320.0)
+        b.loose = true
+    }
+}
+
+priv fn reform(mut s: Letters) {
+    for b in mut s.beads {
+        b.loose = false
+        // Kick the loose pile up and fan it out before pulling beads home.
+        let lift = ((b.tx - b.x).abs() + (b.ty - b.y).abs()).min(180.0)
+        b.vx = (b.spin - 0.5) * 3.0 * lift
+        b.vy = -(2.0 + b.seed * 2.0) * lift
+    }
+}
+
+// Slightly different spring rates prevent the whole word from moving in lockstep.
+priv fn gather(mut b: Letter) {
+    let dx = b.tx - b.x
+    let dy = b.ty - b.y
+    if dx == 0.0 && dy == 0.0 { return }
+    let k = 12.0 + 7.0 * b.seed
+    b.vx += DT * k * (k * dx - 1.68 * b.vx)
+    b.vy += DT * k * (k * dy - 1.68 * b.vy)
+    b.x += DT * b.vx
+    b.y += DT * b.vy
+    if dx.abs() + dy.abs() < 0.1 && b.vx.abs() + b.vy.abs() < 1.0 {
+        b.x = b.tx
+        b.y = b.ty
+        b.vx = 0.0
+        b.vy = 0.0
+    }
+}
+
+priv fn keep_on_belt(mut b: Letter, r: f64) {
+    if b.x < TYPE_LEFT + r || b.x > TYPE_RIGHT - r {
+        b.x = b.x.clamp(TYPE_LEFT + r, TYPE_RIGHT - r)
+        b.vx *= -0.3
+    }
+    if b.y < r {
+        b.y = r
+        b.vy = b.vy.abs() * 0.25
+    }
+    if b.y > TYPE_FLOOR - r {
+        b.y = TYPE_FLOOR - r
+        b.vy = if b.vy > 40.0 { -b.vy * 0.24 } else { b.vy.min(0.0) }
+        b.vx *= 0.86
+    }
+}
+
+priv fn bump(mut a: Letter, mut b: Letter, d: f64) {
+    let dx = a.x - b.x
+    let dy = a.y - b.y
+    let rr = dx * dx + dy * dy
+    if rr >= d * d { return }
+    let len = rr.sqrt()
+    let nx = if len > 0.00001 { dx / len } else { 1.0 }
+    let ny = if len > 0.00001 { dy / len } else { 0.0 }
+    let shift = (d - len) * 0.5
+    a.x += nx * shift
+    a.y += ny * shift
+    b.x -= nx * shift
+    b.y -= ny * shift
+    // Dampen the closing speed and exchange a little tangential momentum.
+    let vx = a.vx - b.vx
+    let vy = a.vy - b.vy
+    let normal = (nx * vx + ny * vy).min(0.0) * 0.57
+    let drag = (nx * vy - ny * vx) * 0.12
+    let ix = normal * nx - drag * ny
+    let iy = normal * ny + drag * nx
+    a.vx -= ix
+    a.vy -= iy
+    b.vx += ix
+    b.vy += iy
+    keep_on_belt(mut b, d * 0.5)
+}
+
+priv fn letter_step(mut s: Letters) {
+    let d = s.diameter.clamp(5.0, 14.0)
+    let any_loose = false
+    for b in mut s.beads {
+        if !b.loose {
+            gather(mut b)
+            continue
+        }
+        any_loose = true
+        b.old_y = b.y
+        b.vx *= 0.996
+        b.vy += GRAVITY * DT
+        b.x += b.vx * DT
+        b.y += b.vy * DT
+    }
+    if !any_loose { return }
+
+    // Only loose grains collide. Intact strokes stay attached to the page.
+    let stride = grid_span(TYPE_RIGHT - TYPE_LEFT, d)
+    let size = stride * grid_span(TYPE_FLOOR, d)
+    for _ in 0..2 {
+        for j in 0..size { s.grid[j] = COUNT }
+        for i in 0..s.beads.len() {
+            if !s.beads[i].loose { continue }
+            let a = s.beads[i].clone()
+            keep_on_belt(mut a, d * 0.5)
+            let col = ((a.x - TYPE_LEFT) / d).to_u64() + 1
+            let row = (a.y / d).to_u64() + 1
+            let cell = row * stride + col
+            for y in 0..3 {
+                let first = cell + y * stride - stride - 1
+                for j in first..(first + 3) {
+                    let k = s.grid[j]
+                    while k < COUNT {
+                        bump(mut a, mut s.beads[k], d)
+                        k = s.beads[k].link
+                    }
+                }
+            }
+            keep_on_belt(mut a, d * 0.5)
+            a.link = s.grid[cell]
+            s.grid[cell] = i
+            s.beads[i] = a
+        }
+    }
+    // Contacts support the bed. A resting grain must not accumulate downward
+    // momentum and compress its neighbours as if it were still in free fall.
+    for b in mut s.beads {
+        if b.loose { b.vy = b.vy.min(((b.y - b.old_y) / DT).max(0.0)) }
+    }
+}

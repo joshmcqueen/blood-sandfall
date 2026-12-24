@@ -1,0 +1,197 @@
+@font-face{font-family:Anton;src:url(fonts/anton-latin-400-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Plex;src:url(fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Plex;src:url(fonts/ibm-plex-mono-latin-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
+:root {
+  --mono:Plex,ui-monospace,monospace;
+  --display:Anton,Impact,sans-serif;
+  --red:#f33c46; --ivory:#f7f2eb;
+  --grain:url("data:image/svg+xml,%3Csvg viewBox='0 0 150 150' width='150' height='150' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='6' intercept='-1.25'/%3E%3CfeFuncG type='linear' slope='6' intercept='-1.25'/%3E%3CfeFuncB type='linear' slope='6' intercept='-1.25'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cpath fill='white' filter='url(%23d)' d='M0 0H150V150H0Z'/%3E%3C/svg%3E");
+}
+body:not(.classic) {
+  color:var(--ivory);background:#090909;font-family:var(--mono);
+  --brass:var(--red);--dock:84px;--bottom:max(20px,env(safe-area-inset-bottom));
+  --header:calc(var(--top) + 50px);
+}
+body:not(.classic)::before {opacity:.028}
+#machine {display:block;width:100%;height:100%;touch-action:none}
+#rig {position:relative}
+#problem {white-space:normal}
+h1 {pointer-events:auto;white-space:nowrap;gap:11px}
+h1 button {position:relative;min-height:44px}
+h1 .glass,.classic .mark {display:none}
+.classic .glass {display:block}
+h1 .mark {width:clamp(19px,2.05vw,32px);height:auto}
+body:is(:not(.classic),.typing) h1 button[aria-pressed=true] {
+  color:var(--red);font:400 clamp(1.7rem,2.9vw,2.9rem)/1 var(--display);
+  letter-spacing:.035em;text-transform:uppercase;
+}
+h1 button[aria-pressed=false],#theme,#inspect {
+  font:700 clamp(.84rem,1.15vw,1.08rem) var(--mono);
+  letter-spacing:.055em;text-transform:uppercase
+}
+h1 button[aria-pressed=false] {margin-left:clamp(14px,1.4vw,26px)}
+#theme,#inspect {display:flex;align-items:center;gap:8px;width:auto;padding:0 10px;position:relative}
+#theme svg,#inspect svg {width:18px}
+#theme {color:#b4b1ae}
+.classic #theme,.classic #inspect {font:500 .9rem -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:0;text-transform:none;border-radius:25px;padding:0 14px}
+.classic #inspect[aria-expanded=true] {color:var(--brass);border-color:var(--brass)}
+body:not(.classic) nav button {background:none;border:0;border-radius:0;color:var(--ivory)}
+body:not(.classic) #theme {color:#c1beba}
+body:not(.classic) #inspect svg {display:none}
+body:not(.classic) #inspect[aria-expanded=true]::after,
+h1 button[aria-pressed=false]::after {
+  content:"";position:absolute;left:9px;right:9px;height:5px;bottom:3px;
+  background:var(--red);transform:rotate(-1deg);
+  clip-path:polygon(0 18%,21% 15%,24% 22%,52% 0,80% 25%,91% 10%,100% 26%,99% 83%,89% 69%,80% 100%,55% 81%,30% 92%,20% 75%,0 91%);
+}
+h1 button[aria-pressed=false]::after {left:0;right:0;height:2px;background:currentColor;opacity:.38}
+@media(hover:hover) {
+  body:not(.classic) :is(nav,h1) button:hover,body:not(.classic) #theme:hover {color:var(--red);background:none}
+}
+body:not(.classic) main {top:var(--header)}
+body:not(.classic):not(.inspect) #rig {width:min(100vw,calc((100dvh - var(--dock) - var(--header))*700/1024))}
+body:not(.classic) #controls {
+  background:none;border:none;box-shadow:none;
+  font-size:clamp(.94rem,1.26vw,1.18rem);text-transform:lowercase;
+  padding:0;gap:clamp(30px,5vw,95px);
+}
+body:not(.classic) #controls :is(label,button) {padding:0 5px;gap:13px;text-transform:lowercase;border-radius:2px}
+body:not(.classic) #controls svg,body:not(.classic) #controls button::before {display:none}
+body:not(.classic) #controls button span {
+  order:-1;width:1.17em;height:1.17em;border:2px solid var(--red);
+  border-radius:1px;background:none;margin:0;
+}
+body:not(.classic) #controls button span::after {
+  width:.29em;height:.64em;top:-.04em;left:.26em;border:solid var(--red);
+  border-width:0 .16em .16em 0;transform:rotate(42deg);border-radius:0;background:none;opacity:0;
+}
+body:not(.classic) #controls button[aria-pressed=true] span::after {opacity:1}
+body:not(.classic) #controls input {width:clamp(114px,15vw,216px)}
+body:not(.classic) #controls output {color:var(--ivory);font:inherit}
+body:not(.classic) input[type=range]::-webkit-slider-thumb {background:var(--ivory);border:none;box-shadow:0 0 0 2px #090909}
+body:not(.classic) input[type=range]::-webkit-slider-runnable-track {height:4px;background:linear-gradient(to right,var(--ivory) var(--pct),#555 var(--pct))}
+body:not(.classic) input[type=range]::-moz-range-thumb,
+body:not(.classic) input[type=range]::-moz-range-progress {background:var(--ivory)}
+body:is(:not(.classic),.typing) .stamp {
+  background-color:var(--red);background-image:var(--grain);background-blend-mode:multiply;
+  color:#090909;font-family:var(--mono);font-weight:700;text-transform:uppercase;
+  letter-spacing:.015em;line-height:1.2;padding:.54em .8em;
+  clip-path:polygon(.2% 3%,7% 0,36% 2%,41% 0,68% 2%,89% 1%,99.9% 3%,99.65% 47%,100% 74%,99.7% 98%,92% 99%,55% 98%,18% 100%,0 98%,.3% 63%,0 34%);
+}
+body:is(:not(.classic),.typing) .stamp:hover {background-color:#ff6366}
+body:is(:not(.classic),.typing) .stamp:focus-visible {background-color:var(--ivory)}
+body:not(.classic) dialog {font-size:.92rem;border-radius:2px;background:#121111;border:1px solid #363231}
+body:not(.classic) h2 {font:400 2rem var(--display);letter-spacing:.03em;text-transform:uppercase;color:var(--red)}
+/* The rig keeps its layout box in type mode. The single canvas temporarily
+   covers the viewport to draw both the fading rig and the traveling grains. */
+.typing #machine {position:fixed;inset:0;width:100vw;height:100dvh}
+.typing #inspector,.typing #controls {visibility:hidden;pointer-events:none}
+.typing nav,.typing .glass {display:none}
+.typing .mark {display:block}
+.typing.classic {color:var(--ivory);background:#090909;font-family:var(--mono);--brass:var(--red)}
+.typing #type-tab {order:-1}
+.typing .mark {order:-2}
+.typing h1 {width:100%;justify-content:flex-start}
+.typing #sand-tab {margin-left:auto}
+.typing #sand-tab::before {content:"← ";color:var(--red)}
+.typing #sand-tab::after {display:none}
+.typing #sand-tab {text-align:right}
+.typing #sand-tab small {display:block;font-weight:400;font-size:.72em;text-transform:lowercase;letter-spacing:0;color:#bfbaba}
+#type-ui {
+  --width:min(94vw,calc((100dvh - 217px)*1400/650),1680px);
+  position:absolute;inset:0;pointer-events:none;z-index:0;
+}
+#type-ui:not([hidden]) {display:grid;place-content:center;justify-items:center;padding-top:48px}
+#type-stage {width:max(120px,var(--width));aspect-ratio:1400/650}
+#hint,#type-controls {width:calc(var(--width)*.96)}
+#hint {color:var(--ivory);font-size:clamp(.9rem,1.45vw,1.35rem);margin:0}
+#hint::before {content:"";display:inline-block;border-block:.41em solid transparent;border-left:.7em solid var(--red);margin-right:.65em}
+#type-controls {
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+  margin-top:3.8vh;gap:18px;color:var(--ivory);pointer-events:auto;
+}
+#type-controls label {display:flex;align-items:center;gap:.45em;min-width:0;font-size:clamp(1.2rem,2.6vw,2.25rem);font-weight:700}
+#word {
+  min-width:0;width:10em;background:none;border:none;border-bottom:2px solid #555;color:inherit;
+  font:inherit;letter-spacing:.04em;padding:4px 0;caret-color:var(--red);
+  border-radius:0;user-select:text;-webkit-user-select:text;
+}
+#word:focus {outline:none;border-color:var(--red)}
+#word::selection {color:#090909;background:var(--red)}
+#type-count {font-size:clamp(.8rem,1.6vw,1.3rem);color:#b8b3b0;white-space:nowrap;width:auto}
+#reform {justify-self:end;font-size:clamp(1.15rem,2.2vw,1.8rem)}
+#brush {position:fixed;transform:translate(-50%,-50%);border:1.5px solid var(--ivory);border-radius:50%;aspect-ratio:1;box-shadow:0 0 0 1px #0007}
+#brush::before,#brush::after {content:"";position:absolute;width:30%;height:1.5px;background:#fff;top:50%;left:35%;box-shadow:0 0 1px black}
+#brush::after {transform:rotate(90deg)}
+@media(max-width:1100px) {
+  body:not(.classic) {--bottom:max(52px,calc(42px + env(safe-area-inset-bottom)));--dock:calc(56px + var(--bottom))}
+  body:not(.classic) #controls {gap:4vw}
+}
+@media(max-width:760px) {
+  header {left:16px;right:16px;flex-wrap:wrap;gap:3px}
+  body:not(.classic) {--top:max(12px,env(safe-area-inset-top))}
+  h1 button[aria-pressed=false],#theme,#inspect {font-size:.82rem}
+  h1 {gap:8px}
+  nav {gap:4px}
+  #theme span,#inspect svg {display:none}
+  #theme,.classic #theme {width:41px;justify-content:center;padding:0}
+  #inspect,.classic #inspect {padding:0 8px}
+  #type-ui {--width:min(99vw,calc((100dvh - 214px)*1400/650))}
+  #type-controls {gap:12px}
+  #word {width:100%;font-size:16px}
+}
+/* Match the two-row controls in style.css even in a narrow desktop window. */
+@media(max-width:690px) and (min-height:511px), (max-width:690px) and (aspect-ratio < 13/10) {
+  body:not(.classic) {--dock:calc(103px + var(--bottom))}
+  body:not(.classic) #controls {gap:0;grid-template-columns:1fr 1fr}
+  body:not(.classic) #controls :is(button,label) {gap:10px;padding:0 12px}
+  body:not(.classic) #controls input {width:100%}
+  body:not(.classic) #controls button {justify-content:center;font-size:.9rem}
+  body:not(.classic) #controls button span {margin:0}
+}
+@media(max-width:610px) and (min-height:511px), (max-width:610px) and (aspect-ratio < 13/10) {
+  body.classic,body:not(.classic),body.inspect main {--header:calc(var(--top) + 92px)}
+  body:not(.typing) h1,nav {width:100%;justify-content:space-between}
+  body:not(.typing) h1 button[aria-pressed=false] {margin-left:auto}
+  #type-ui:not([hidden]) {padding:0}
+  #type-controls {grid-template-columns:minmax(0,1fr) auto;margin-top:28px;width:90vw}
+  #type-count {grid-row:2;grid-column:1/-1;justify-self:center}
+  #hint {width:90vw;margin-bottom:30px}
+  #reform {min-height:44px}
+  #word {font-size:1.4rem}
+}
+@media(max-height:510px) and (min-aspect-ratio:13/10) {
+  body:not(.classic) {--dock:0px;--header:0px}
+  body:not(.classic) main {top:0}
+  body:not(.typing) h1 {flex-wrap:wrap;width:26vw;gap:0 6px}
+  body:not(.typing) h1 button[aria-pressed=true] {font-size:clamp(1rem,3.5vw,1.42rem)}
+  body:not(.typing) h1 button[aria-pressed=false] {margin:0}
+  nav {width:min(40vw,255px);gap:3px;justify-content:flex-end;flex-wrap:wrap}
+  #theme span,#inspect svg {display:none}
+  #theme,.classic #theme {padding:0;width:38px;justify-content:center}
+  #inspect {padding:0 5px}
+  nav button {height:36px;width:35px}
+  body:not(.classic) #controls {gap:1px;font-size:.84rem}
+  body:not(.classic) #controls input {width:100%}
+  body:not(.classic) #controls :is(label,button) {padding:0;gap:8px}
+  #type-ui {--width:min(96vw,calc((100dvh - 128px)*1400/650))}
+  #type-ui:not([hidden]) {padding-top:34px}
+  #type-controls {margin-top:1vh}
+  #hint {font-size:.75rem}
+  #reform {font-size:1rem}
+  .typing h1 button[aria-pressed=true] {font-size:1.35rem}
+}
+@media(max-height:510px) and (min-aspect-ratio:13/10) and (max-width:760px) {
+  nav {width:min(27vw,145px);gap:2px}
+  #controls {width:23vw}
+  body:not(.inspect) #rig {max-width:45vw}
+  .inspect #rig {width:min(34vw,calc(74vw - 216px),calc(100dvh*700/1024))}
+  #inspector,.classic #inspector {margin-top:75px;max-height:calc(100dvh - 110px)}
+}
+@media(max-width:610px) and (max-height:610px) and (aspect-ratio < 13/10) {
+  body:not(.classic) {--top:max(4px,env(safe-area-inset-top));--dock:calc(80px + var(--bottom))}
+  body:not(.classic),body:not(.classic).inspect main {--header:calc(var(--top) + 80px)}
+  body:not(.classic) :is(h1,nav,#controls) :is(button,label) {height:38px;min-height:38px}
+}
+h1 [disabled] {cursor:default}
+.dropping :is(#hint,#type-controls) {opacity:0;transition:opacity .25s}

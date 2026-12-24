@@ -1,0 +1,194 @@
+namespace sandfall
+
+// The only active positions belong either to the machine or to the type stage.
+// Grain i keeps its seed and spin throughout the round trip.
+@derive(Copy)
+priv enum Scene { Machine, Gathering, Word, Dropping }
+
+priv struct ShowState {
+    scene: Scene = .Machine
+    letters: Letters = Letters {}
+    elapsed: f64 = 0.0
+    belt: f64 = 0.0
+    pending: f64 = 0.0
+}
+
+// Give the tray a sloping bed with a rough free surface. Opposite columns
+// have complementary heights, so the last pair ends at exactly COUNT.
+priv fn fill_tray(mut grains: Vec<Grain>) {
+    let index: u64 = 0
+    for column in 0..100 {
+        let u = (column.to_f64() + 0.5) / 100.0
+        let slope = 27.0 * (u - 0.5) + 1.7 * (u * TAU * 2.0).sin() + 1.25 * (u * TAU * 6.0).sin()
+        let delta = (slope.abs() + 0.5).to_u64()
+        let layers = if slope < 0.0 { 24u64 - delta } else { 24u64 + delta }
+        for layer in 0..layers {
+            let g = Grain { seed: grains[index].seed, spin: grains[index].spin, place: .Tray }
+            g.x = 136.0 + column.to_f64() * 5.18 + (layer % 2).to_f64() * 2.59 + (g.seed - 0.5) * 1.25
+            g.y = floor_y(g.x) - layer.to_f64() * 4.6 - g.spin * 1.7
+            grains[index] = g
+            index += 1
+        }
+    }
+    assert index == COUNT
+}
+
+priv fn loose_count(letters: Letters) -> u64 {
+    let count: u64 = 0
+    for b in letters.beads { if b.loose { count += 1 } }
+    count
+}
+
+priv fn visibility(s: ShowState) -> f64 {
+    match s.scene {
+        .Machine => 0.0,
+        .Gathering => smooth(s.elapsed / 0.78),
+        .Word => 1.0,
+        .Dropping => 1.0 - smooth(s.elapsed / 0.95),
+    }
+}
+
+// Convert bucket-local positions and distribute the hidden reservoir over
+// its actual surface. Other grains are already in machine coordinates.
+priv fn take_grains(mut m: Machine) {
+    let letters = make_letters()
+    let sn = m.drive.tip.sin()
+    let cs = m.drive.tip.cos()
+    let height = mound(m.drive.stored)
+    for g in m.grains {
+        let x = g.x
+        let y = g.y
+        if g.place is .Reservoir {
+            let u = g.spin * 2.0 - 1.0
+            x = 356.0 + u * (height * 2.53).min(147.0)
+            y = 121.0 - g.seed.sqrt() * height * (1.0 - u.abs())
+        } else if g.place is .Bucket {
+            x = m.controls.bucket + cs * g.x - sn * g.y
+            y = BUCKET_Y + sn * g.x + cs * g.y
+        }
+        letters.beads.push(Letter { x, y, seed: g.seed, spin: g.spin })
+    }
+    m.show = ShowState { scene: .Gathering, letters: move letters }
+    m.drag = 0
+}
+
+priv fn set_word(mut m: Machine, points: [f32], diameter: f64) -> u32 {
+    if points.len() != COUNT * 2 || m.show.scene is .Dropping { return 0 }
+    if m.show.scene is .Machine { take_grains(mut m) }
+    m.show.letters.diameter = diameter.clamp(5.0, 14.0)
+    for i in 0..COUNT {
+        let b = m.show.letters.beads[i].clone()
+        b.tx = points[i * 2].to_f64()
+        b.ty = points[i * 2 + 1].to_f64()
+        m.show.letters.beads[i] = b
+    }
+    if m.show.scene is .Word { reform(mut m.show.letters) }
+    1
+}
+
+@export("sf_word")
+pub fn word(h: u64, points: [f32], diameter: f64) -> u32 {
+    std.hot.with_box_mut<Machine, u32>(h) { m => set_word(mut m, points, diameter) }
+}
+
+priv fn drop_word(mut m: Machine) {
+    if !(m.show.scene is .Word) { return }
+    m.show.scene = .Dropping
+    m.show.elapsed = 0.0
+    m.controls = Settings {}
+    m.drive = Motion { stored: 0 }
+    m.pending = 0.0
+    for i in 0..PADDLES { m.paddles[i] = paddle(0.0, i) }
+    for i in 0..LIFTS { m.lifts[i] = scoop(0.0, i) }
+    // Pre-position matching receivers in the empty tray. Simulation starts
+    // only when the last grain lands. A loose bead follows the same path.
+    fill_tray(mut m.grains)
+}
+
+priv fn advance_show(mut m: Machine, seconds: f64) {
+    let dt = seconds.clamp(0.0, 0.12)
+    m.show.elapsed += dt
+    m.show.belt = wrap(m.show.belt + 34.0 * dt, 1024.0)
+    if m.show.scene is .Gathering && m.show.elapsed >= 1.25 {
+        for b in mut m.show.letters.beads {
+            b.x = b.tx
+            b.y = b.ty
+        }
+        m.show.scene = .Word
+    } else if m.show.scene is .Dropping && m.show.elapsed >= 1.35 {
+        m.show = ShowState {}
+        inspect(mut m, m.inspecting)
+    } else if m.show.scene is .Word {
+        m.show.pending += dt
+        while m.show.pending >= DT {
+            letter_step(mut m.show.letters)
+            m.show.pending -= DT
+        }
+    }
+}
+
+priv fn conveyor(mut v: Vec<f32>, travel: f64) {
+    bar(mut v, 700.0, 595.0, 1354.0, 59.0, 0.0, BRONZE, 25.0)
+    bar(mut v, 700.0, 595.0, 1322.0, 46.0, 0.0, RUBBER, 17.0)
+    bar(mut v, 700.0, 566.0, 1298.0, 5.0, 0.0, SILVER, 2.0)
+    bar(mut v, 700.0, 624.0, 1298.0, 4.0, 0.0, SILVER, 1.5)
+    for i in 0..80 {
+        let x = 61.0 + 16.0 * i.to_f64()
+        bar(mut v, x + wrap(travel, 16.0), 576.0, 2.6, 9.0, 0.15, IRON, 0.6)
+        bar(mut v, x - wrap(travel, 16.0), 613.0, 2.6, 9.0, 0.15, IRON, 0.6)
+    }
+    for x in [53.0f64, 1347.0] {
+        disk(mut v, x, 595.0, 32.0, BRASS)
+        ring(mut v, x, 595.0, 28.0, 4.0, SILVER)
+        disk(mut v, x, 595.0, 21.0, IRON)
+        screw(mut v, x, 595.0, 10.0, travel / 30.0, SILVER)
+    }
+    for i in 1..14 { screw(mut v, i.to_f64() * 97.0 + 21.0, 595.0, 3.8, i.to_f64(), SILVER) }
+}
+
+// Map the machine into type space at draw time. A resize during a transfer
+// changes only this transform, never the number of beads or their phase.
+priv fn paint_show(s: ShowState, grains: Vec<Grain>, scale: f64, left: f64, top: f64) -> Vec<f32> {
+    let v = Vec.with_capacity<f32>(34000)
+    let t = s.elapsed
+    conveyor(mut v, s.belt)
+    let i: u64 = 0
+    for b in s.letters.beads {
+        let size = s.letters.diameter * (0.965 + 0.16 * b.seed)
+        let x = b.x
+        let y = b.y
+        let small = scale * (4.3 + 1.68 * b.seed)
+        if s.scene is .Gathering {
+            let a = smooth((t - b.spin * 0.33) / 0.92)
+            let lift = 4.0 * a * (1.0 - a)
+            x = (left + b.x * scale) * (1.0 - a) + a * b.tx + lift * (b.spin - 0.5) * 310.0
+            y = (top + b.y * scale) * (1.0 - a) + a * b.ty - lift * (50.0 + 175.0 * b.seed)
+            size = small + (size - small) * a
+        } else if s.scene is .Dropping {
+            let g = grains[i]
+            let depth = (floor_y(g.x) - g.y) / 180.0
+            let a = ((t - 0.19 * b.seed - 0.19 * depth) / 0.97).clamp(0.0, 1.0)
+            let u = smooth(a)
+            x += (left + scale * g.x - x) * u + 280.0 * a * (1.0 - a) * (b.spin - 0.5)
+            y += (top + scale * g.y - y) * a * a
+            size += (small - size) * u
+        }
+        shape(mut v, x, y, size, size, 0.0, 5.0, 0.0, 0.0, 0.0, 0.0, 0.78 + b.spin * 0.5, 0.0)
+        i += 1
+    }
+    assert i == COUNT
+    v
+}
+
+@export("sf_stage")
+pub fn type_frame(h: u64, seconds: f64, scale: f64, left: f64, top: f64, mut out: [f32]) -> u32 {
+    std.hot.with_box_mut<Machine, u32>(h) { m =>
+        if m.show.scene is .Machine { return 0 }
+        advance_show(mut m, seconds)
+        if m.show.scene is .Machine { return 0 }
+        let result = paint_show(m.show, m.grains, scale, left, top)
+        if result.len() > out.len() { return 0 }
+        for i in 0..result.len() { out[i] = result[i] }
+        (result.len() / 12).to_u32()
+    }
+}

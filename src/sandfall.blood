@@ -90,6 +90,7 @@ priv struct Motion {
 }
 
 priv struct Machine {
+    show: ShowState = ShowState {}
     controls: Settings = Settings {}
     drive: Motion = Motion {}
     inspecting: bool = false
@@ -118,14 +119,9 @@ priv fn fresh(drain: bool) -> Machine {
     for i in 0..COUNT {
         let seed = wrap(i.to_f64() * 0.61803398875, 1.0)
         let spin = wrap(i.to_f64() * 0.75487766625, 1.0)
-        let g = Grain { seed, spin }
-        if drain {
-            g.place = .Tray
-            g.x = 137.0 + (i % 98).to_f64() * 5.25
-            g.y = floor_y(g.x) - (i / 98).to_f64() * 4.9 - 2.0
-        }
-        m.grains.push(g)
+        m.grains.push(Grain { seed, spin })
     }
+    if drain { fill_tray(mut m.grains) }
     for i in 0..PADDLES { m.paddles.push(paddle(0.0, i)) }
     for i in 0..LIFTS { m.lifts.push(scoop(0.0, i)) }
     for _ in 0..GRID_SIZE { m.grid.push(COUNT) }
@@ -149,7 +145,7 @@ pub fn stop(h: u64) { std.hot.box_drop<Machine>(h) }
 @export("sf_frame")
 pub fn frame(h: u64, seconds: f64, mut out: [f32]) -> u32 {
     std.hot.with_box_mut<Machine, u32>(h) { m =>
-        if !m.controls.paused {
+        if m.show.scene is .Machine && !m.controls.paused {
             m.pending += seconds.clamp(0.0, 0.12)
             while m.pending >= DT {
                 step(mut m)

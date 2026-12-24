@@ -36,6 +36,7 @@ async function loadReport() {
 
 export function inspector(module, value, send, release) {
   const panel = $('inspector');
+  const colors = $('colors');
   const phases = [...$('phases').children];
   const bins = labels.map((name, i) => {
     const row = document.createElement('li');
@@ -52,7 +53,7 @@ export function inspector(module, value, send, release) {
   $('expected').textContent = $('limit').textContent = number.format(expected);
   let next = 0, report;
   function update(time = 0) {
-    if (panel.hidden || (time && time < next)) return;
+    if (panel.hidden || document.body.classList.contains('typing') || (time && time < next)) return;
     next = time + 66;
     bins.forEach(({ bar, count }, i) => {
       const n = value(21 + i);
@@ -69,18 +70,22 @@ export function inspector(module, value, send, release) {
     $('result').hidden = true;
     $('probe').hidden = false;
   }
-  $('inspect').onclick = () => {
+  function show(enabled) {
     release();
-    const enabled = panel.hidden;
     send(10, Number(enabled));
     panel.hidden = !enabled;
     $('inspect').setAttribute('aria-expanded', enabled);
     document.body.classList.toggle('inspect', enabled);
+    document.body.classList.toggle('zones', enabled && colors.getAttribute('aria-pressed') === 'true');
     clearTest();
     if (enabled) {
       report ??= loadReport();
       update();
     }
+  }
+  $('inspect').onclick = () => show(panel.hidden);
+  colors.onclick = () => {
+    colors.setAttribute('aria-pressed', document.body.classList.toggle('zones'));
   };
   $('details').onclick = () => $('explain').showModal();
   $('result').onclick = () => {
@@ -116,6 +121,9 @@ export function inspector(module, value, send, release) {
     result.hidden = false;
     result.focus({ preventScroll: true });
   };
-  if (new URLSearchParams(location.search).has('blood')) $('inspect').click();
+  // Set the initial view once. Rotating a phone or resizing a window must
+  // leave the player's choice alone. A direct inspector link always opens it.
+  const mobile = matchMedia('(max-width: 720px), (pointer: coarse) and (hover: none)').matches;
+  if (!mobile || new URLSearchParams(location.search).has('blood')) show(true);
   return { update, clearTest };
 }

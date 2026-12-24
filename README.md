@@ -1,42 +1,79 @@
 # Sandfall
 
-A browser toy built with Blood 0.0.21, WebAssembly and WebGL 2. The seven files in `dist/` are the whole runtime. There are no runtime packages, network services, external images or audio.
+Sandfall is a kinetic sand machine you can play with in a browser. Guide two streams into the same tipping bucket, one directly and one off a bounce pad. Miss the bucket and a motorized belt scoops up the spill and carries it back to the hopper.
+
+[Blood](https://github.com/anomalyco/blood) runs the simulation, interprets input and prepares the drawing instructions. It compiles to WebAssembly. WebGL 2 draws the brass, steel, walnut and 2,400 grains in a single instanced draw call.
+
+![Sandfall running with the splitter and bounce pad fitted](docs/sandfall.png)
+
+## Run locally
+
+The compiled Wasm module is checked in. With Python 3 and a WebGL 2 browser, you can play without installing Blood or Node.js.
+
+```sh
+git clone https://github.com/joshmcqueen/blood-sandfall.git
+cd blood-sandfall
+python3 -m http.server 8157 --bind 127.0.0.1 --directory dist
+```
+
+Open [localhost on port 8157](http://127.0.0.1:8157/). Use an HTTP server because the browser fetches the shaders and Wasm module at startup. Any static host can serve the contents of [dist/](dist/).
 
 ## Play
 
-Drag the hopper gate horizontally to set flow. Move the chute or pad handle vertically to aim. Drag the bucket horizontally, even during a pour. Toggle the two accessories independently. The return belt runs with the gate closed. Pause freezes the simulation, and reset restores the running opening setup.
+The machine starts at 80% flow. Drag the red handles with a mouse or finger. Try lowering the pad handle until the grains miss, then ease it back up to find the bucket again.
 
-Use Q/W for flow, A/S for the chute, Z/X for pad tilt, and the left/right arrows for bucket position. Space pauses or resumes when focus is on the scene. The slider and buttons also accept native keyboard input.
+| Control | Mouse or touch | Keyboard |
+| --- | --- | --- |
+| Flow | Slide the hopper gate or use the slider | Q / W |
+| Chute | Raise or lower its handle | A / S |
+| Bounce angle | Raise or lower the pad handle | Z / X |
+| Bucket | Drag horizontally, even while tipping | Left / Right |
+| Splitter and bounce pad | Toggle each accessory separately | Tab to the switch, then Space |
+| Pause or resume | Use the playback button | Space with the scene focused |
 
-## Build and check
+Close the gate to watch the wheel coast to a stop. The belt keeps running. Reset restores the opening setup.
 
-From this directory, with Blood 0.0.21 and Homebrew LLVM and LLD installed, run
+## Build from source
+
+Run these commands from the repository root. [workspace.blood](workspace.blood) pins Blood 0.0.21 and limits the package to [src/](src/), keeping the browser test dependencies outside Blood's source scan.
+
+On macOS, install [Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) and the LLVM tools.
 
 ```sh
+brew install llvm lld
 blood test
 blood check
 blood lint
 ./build.sh
-node qa/wasm.mjs
-python3 -m http.server 8157 --bind 127.0.0.1 --directory dist
 ```
 
-The script sets BLOOD_CC and BLOOD_WASM_LD from Homebrew unless supplied. The cdylib target exports memory by default. A common linker flag for exporting memory would also be passed to the native test linker.
+[build.sh](build.sh) compiles the `sandfall` package for `wasm32-unknown-unknown` with `--emit cdylib`, replacing `dist/sandfall.wasm`. To use an existing toolchain, set `BLOOD_CC` to the path to Clang and `BLOOD_WASM_LD` to the path to `wasm-ld`.
 
-For automated desktop and emulated touch checks, leave the server running and use a second terminal with Chrome installed.
+## Test
+
+The [Blood tests](src/machine_tests.blood) check grain conservation, starting with every grain in the tray, moving a tipping bucket, removing supports midstream and recovering from spills.
+
+With Node.js 20 or newer, test the compiled module directly.
+
+```sh
+node qa/wasm.mjs
+```
+
+This checks the Wasm exports, memory growth, five simulated minutes of full flow and repeated restarts.
+
+For desktop and emulated touch tests, install Chrome and pnpm. Leave the local server running and use a second terminal.
 
 ```sh
 pnpm --dir qa install --frozen-lockfile
 node qa/browser.mjs http://127.0.0.1:8157 qa/captures
 ```
 
-## How it works
+The browser suite checks both streams, all four accessory configurations, pause, drag cancellation and rotation. It saves screenshots in `qa/captures/` and reports intervals between WebGL submissions while dragging the bucket at full flow. Touch emulation measures the host computer's performance. Physical phone performance remains unverified.
 
-- `src/sandfall.blood` owns an opaque machine handle, the fixed 120 Hz clock, 2,400 grain records and the filling, tipping and returning states. Startup advances the same physics to a running configuration.
-- `src/physics.blood` updates gravity, guide contact, pad impulses, wheel torque, cup loading and return. The wheel load and incoming impacts drive gear speed. The lift has a separate motor.
-- `src/contacts.blood` resolves particle contacts in the two dense beds with a linked spatial grid. This is a planar model. Free streams can cross without grain-to-grain contact. The hopper stores a count backed by individual grain records. The visible heap is packed according to stored volume. Cups constrain their loads until they tip.
-- `src/controls.blood` interprets input and owns all settings and hit testing. A cancellation drops the active drag without rewinding anything.
-- `src/draw.blood`, `src/frame.blood` and `src/attachments.blood` emit one ordered batch. Twelve floats specify each instance's center, size, rotation, profile, material, bevel, corner, inner dimension, brightness and relief. The fragment shader evaluates the local profile, bevel normals, studio lighting, shadows and material texture. Depth is drawn in layers with a separate back and front rim.
-- `dist/host.js` bridges DOM input and frame time to Wasm, synchronizes accessible controls, and uploads the instance buffer. The drawing surface spans x from 34 to 734 and y from 0 to 1024 regardless of viewport or pixel ratio.
+## Inside the machine
 
-Tests cover a cold start with all sand spilled, an empty wheel, full recovery with the gate shut, drag cancellation, moving a tipping bucket, all accessory combinations, intentional misses, valve closure, speed changes and the drawing buffer. The Wasm check exercises memory growth, five simulated minutes of changes at full flow and repeated restarts. The browser timings measure intervals between WebGL submissions on the host, including during touch emulation. Physical phone GPU performance requires a device test.
+- [State and timing](src/sandfall.blood) keep the entire machine in Wasm memory. A 120 Hz simulation clock and fixed world coordinates keep window size independent of the sand paths.
+- [Physics](src/physics.blood) uses incoming impacts and the weight of loaded paddles to drive the wheel. A separate motor drives the belt. The bucket cycles through filling, tipping and returning.
+- [Grain contacts](src/contacts.blood) use a spatial grid for the dense piles in the bucket and tray. The model is planar. Free streams can cross without colliding, and the visible hopper heap represents the stored grain count.
+- [Controls](src/controls.blood) handle hit testing, travel limits and input. Cancelling a drag leaves the part at its last valid setting.
+- [Drawing](src/draw.blood) packs the [frame](src/frame.blood), [attachments](src/attachments.blood) and grains into an ordered array of 12 floats per instance. [The browser host](dist/host.js) forwards events and elapsed time, then uploads that array. [The fragment shader](dist/metal.frag) computes bevels, material textures, highlights and shadows.

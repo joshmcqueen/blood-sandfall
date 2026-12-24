@@ -1,0 +1,88 @@
+namespace sandfall
+
+// Each record is a local solid with a profile, a finish, a bevel and a
+// relief depth. Emit in camera order. The shader resolves the curved edges,
+// contact shadows, brushed highlights and highlights on individual grains.
+const BRASS: f64 = 0.0
+const IRON: f64 = 1.0
+const SILVER: f64 = 2.0
+const WALNUT: f64 = 3.0
+const RUBBER: f64 = 4.0
+const BRONZE: f64 = 5.0
+const GOLD: f64 = 6.0
+const VOID: f64 = 7.0
+
+priv fn shape(mut v: Vec<f32>, x: f64, y: f64, w: f64, h: f64, angle: f64, kind: f64, mat: f64, bevel: f64, corner: f64, inner: f64, gain: f64, relief: f64) {
+    v.push(x.to_f32())
+    v.push(y.to_f32())
+    v.push(w.to_f32())
+    v.push(h.to_f32())
+    v.push(angle.to_f32())
+    v.push(kind.to_f32())
+    v.push(mat.to_f32())
+    v.push(bevel.to_f32())
+    v.push(corner.to_f32())
+    v.push(inner.to_f32())
+    v.push(gain.to_f32())
+    v.push(relief.to_f32())
+}
+
+priv fn bar(mut v: Vec<f32>, x: f64, y: f64, w: f64, h: f64, a: f64, mat: f64, r: f64) {
+    shape(mut v, x, y, w, h, a, 0.0, mat, 2.45, r, 0.0, 1.0, 2.2)
+}
+
+priv fn link(mut v: Vec<f32>, x: f64, y: f64, x2: f64, y2: f64, width: f64, mat: f64) {
+    let dx = x2 - x
+    let dy = y2 - y
+    bar(mut v, x + dx * 0.5, y + dy * 0.5, (dx * dx + dy * dy).sqrt() + 3.5, width, dy.atan2(dx), mat, 2.0)
+}
+
+priv fn disk(mut v: Vec<f32>, x: f64, y: f64, r: f64, mat: f64) {
+    shape(mut v, x, y, r * 2.0, r * 2.0, 0.0, 1.0, mat, 3.5, 0.0, 0.0, 1.0, 2.35)
+}
+
+priv fn ring(mut v: Vec<f32>, x: f64, y: f64, r: f64, width: f64, mat: f64) {
+    shape(mut v, x, y, r * 2.0, r * 2.0, 0.0, 2.0, mat, 2.5, 0.0, width, 1.0, 1.9)
+}
+priv fn shade(mut v: Vec<f32>, x: f64, y: f64, w: f64, h: f64, density: f64) {
+    shape(mut v, x, y, w, h, 0.0, 6.0, VOID, 0.0, 0.0, 0.0, density, 0.0)
+}
+
+priv fn screw(mut v: Vec<f32>, x: f64, y: f64, r: f64, a: f64, mat: f64) {
+    disk(mut v, x, y, r + 1.6, BRONZE)
+    disk(mut v, x, y, r, mat)
+    shape(mut v, x, y + 0.72, r * 1.62, r * 0.23, a, 0.0, GOLD, 0.0, 0.65, 0.0, 1.32, 0.0)
+    shape(mut v, x, y, r * 1.68, r * 0.212, a, 0.0, VOID, 0.0, 0.65, 0.0, 0.62, 0.0)
+}
+
+priv fn knob(mut v: Vec<f32>, x: f64, y: f64, size: f64) {
+    disk(mut v, x, y + 1.0, size * 0.5 + 1.25, BRONZE)
+    shape(mut v, x, y, size, size, 0.0, 4.0, BRASS, 0.0, 0.0, 0.0, 1.0, 2.8)
+}
+
+priv fn grain(mut v: Vec<f32>, x: f64, y: f64, seed: f64, spin: f64) {
+    let size = 4.3 + 1.68 * seed
+    shape(mut v, x, y, size, size * (0.88 + spin * 0.2), 0.0, 5.0, GOLD, 0.0, 0.0, 0.0, 0.68 + spin * 0.69, 0.0)
+}
+
+priv fn paint(m: Machine) -> Vec<f32> {
+    let v = Vec.with_capacity<f32>(42000)
+    frame_back(mut v)
+    belt(mut v, m.drive)
+    wheel(mut v, m.drive)
+    mounts(mut v, m.controls)
+    if m.controls.rubber { pad(mut v, m.controls) }
+    if m.controls.splitter { splitter(mut v) }
+    bucket_back(mut v, m)
+    for g in m.grains {
+        if g.place is .Reservoir | .Bucket { continue }
+        grain(mut v, g.x, g.y, g.seed, g.spin)
+    }
+    for p in m.lifts { cup(mut v, p, 50.0) }
+    for p in m.paddles { cup(mut v, p, 51.5) }
+    hopper(mut v, m)
+    chute(mut v, m.controls)
+    bucket(mut v, m)
+    tray(mut v)
+    v
+}

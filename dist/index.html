@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101115">
+<title>Sandfall</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="host.js"></script>
+</head>
+<body>
+<header>
+  <h1><img src="icon.svg" width="32" height="37" alt="">Sandfall</h1>
+  <nav aria-label="Playback and help">
+    <button id="pause" aria-label="Pause" title="Pause (Space)">
+      <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
+        <path class="pause" d="M5.5 4.5h4.4v15H5.5zm8.6 0h4.4v15h-4.4z"/>
+        <path class="play" d="M6 3.5v17L20 12z"/>
+      </svg>
+    </button>
+    <button id="reset" aria-label="Reset machine" title="Reset machine">
+      <svg viewBox="0 0 24 24"><path d="M4.5 10a7.8 7.8 0 1 1 1.3 6.75M4 4.5V10h5.5"/></svg>
+    </button>
+    <button id="help" aria-label="How to play" title="How to play">
+      <svg viewBox="0 0 24 24"><path d="M7.7 8a4.3 4.3 0 0 1 8.6 0c0 3.2-4.3 3.2-4.3 6M12 19v.1" stroke-width="2.2"/></svg>
+    </button>
+  </nav>
+</header>
+<main>
+  <canvas id="machine" width="700" height="1024" aria-label="Moving sand machine. Drag the red handles to slide the gate and bucket, pivot the chute or aim the pad. Keyboard controls are in How to play."></canvas>
+  <p id="problem" role="alert" hidden></p>
+</main>
+<section aria-label="Machine controls" id="controls">
+  <label for="flow">
+    <svg viewBox="0 0 26 26"><path d="M2 5h22l-7.5 9h-7zM9.5 14h7M11 18v1m4-1v2m-3 2v.3" stroke-linejoin="round"/></svg>
+    Flow
+    <input type="range" id="flow" min="0" max="100" value="80" aria-label="Sand flow">
+    <output for="flow" id="level">80%</output>
+  </label>
+  <button aria-pressed="true" id="splitter">
+    <svg viewBox="0 0 26 26"><path d="M2 16 13 9l11 7v3l-11-5-11 5zM13 15v7m0-19v2"/></svg>
+    Splitter<span></span>
+  </button>
+  <button aria-pressed="true" id="pad">
+    <svg viewBox="0 0 26 26"><path d="m4 13 17 5-1 4-17-5zM6 4l3 7c3-6 9-7 14-4" stroke-dasharray="60"/><circle cx="9" cy="10.5" r="1.2" fill="currentColor"/></svg>
+    Bounce pad<span></span>
+  </button>
+</section>
+<dialog aria-labelledby="how">
+  <form method="dialog"><button aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button></form>
+  <h2 id="how">How to play</h2>
+  <p>Drag the red handles to guide both streams into the bucket. Spills slide down the tray and ride the belt back to the hopper.</p>
+  <dl>
+    <dt>Flow</dt><dd>Slide the hopper gate left or right.<kbd>Q W</kbd></dd>
+    <dt>Chute</dt><dd>Lift or lower the handle to steer.<kbd>A S</kbd></dd>
+    <dt>Pad</dt><dd>Tilt it to change the bounce.<kbd>Z X</kbd></dd>
+    <dt>Bucket</dt><dd>Slide it under the stream.<kbd>← →</kbd></dd>
+  </dl>
+  <p>Switch the splitter and pad on or off while the sand runs. Press Space to pause or resume.</p>
+</dialog>
+</body>
+</html>

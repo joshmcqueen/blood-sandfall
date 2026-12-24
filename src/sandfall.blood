@@ -1,0 +1,160 @@
+namespace sandfall
+
+const COUNT: u64 = 2400
+const DT: f64 = 0.008333333333333333
+const GRAVITY: f64 = 1280.0
+const TAU: f64 = 6.283185307179586
+const PADDLES: u64 = 10
+const LIFTS: u64 = 18
+const RADIUS: f64 = 40.0
+const STRAIGHT: f64 = 716.0
+const LOOP: f64 = 1683.3274122871835
+const BUCKET_Y: f64 = 756.0
+const PAD_X: f64 = 242.0
+const PAD_Y: f64 = 697.0
+const APEX: f64 = 344.0
+const SPLIT_Y: f64 = 588.0
+const WING: f64 = 87.0
+const CHUTE_X: f64 = 266.0
+const CHUTE_Y: f64 = 533.0
+const ARM: f64 = 69.0
+const WHEEL_X: f64 = 318.0
+const WHEEL_Y: f64 = 384.0
+
+@derive(Copy)
+priv enum Phase { Filling, Tipping, Returning }
+
+@derive(Copy)
+priv enum Place {
+    Reservoir
+    Feed
+    Paddle { index: u64 }
+    Loose
+    Slide
+    Wing
+    Bucket
+    Tray
+    Scoop { index: u64 }
+    Return
+}
+
+priv struct Grain {
+    x: f64 = 0.0
+    y: f64 = 0.0
+    vx: f64 = 0.0
+    vy: f64 = 0.0
+    place: Place = .Reservoir
+    seed: f64
+    spin: f64
+    bounced: bool = false
+    link: u64 = COUNT
+}
+
+@derive(Copy)
+priv struct Cup {
+    x: f64
+    y: f64
+    angle: f64
+    tilt: f64
+    load: u64 = 0
+}
+
+@derive(Copy)
+priv struct Settings {
+    flow: f64 = 0.8
+    chute: f64 = 0.345
+    pad: f64 = 0.417
+    bucket: f64 = 455.0
+    splitter: bool = true
+    rubber: bool = true
+    paused: bool = false
+}
+
+priv struct Motion {
+    phase: Phase = .Filling
+    tip: f64 = 0.0
+    elapsed: f64 = 0.0
+    turns: u64 = 0
+    wheel: f64 = 0.0
+    speed: f64 = 0.0
+    belt: f64 = 0.0
+    quota: f64 = 0.0
+    stored: u64 = COUNT
+    weight: u64 = 0
+    direct: u64 = 0
+    bank: u64 = 0
+    rebounds: u64 = 0
+    returned: u64 = 0
+    impacts: u64 = 0
+    collected: u64 = 0
+}
+
+priv struct Machine {
+    controls: Settings = Settings {}
+    drive: Motion = Motion {}
+    grains: Vec<Grain> = []
+    paddles: Vec<Cup> = []
+    lifts: Vec<Cup> = []
+    grid: Vec<u64> = []
+    pending: f64 = 0.0
+    drag: u32 = 0
+    origin_x: f64 = 0.0
+    origin_y: f64 = 0.0
+    initial: f64 = 0.0
+}
+
+priv fn wrap(x: f64, length: f64) -> f64 { x - (x / length).floor() * length }
+priv fn smooth(t: f64) -> f64 {
+    let u = t.clamp(0.0, 1.0)
+    u * u * (3.0 - 2.0 * u)
+}
+
+priv fn fresh(drain: bool) -> Machine {
+    let m = Machine {}
+    if drain { m.drive.stored = 0 }
+    for i in 0..COUNT {
+        let seed = wrap(i.to_f64() * 0.61803398875, 1.0)
+        let spin = wrap(i.to_f64() * 0.75487766625, 1.0)
+        let g = Grain { seed, spin }
+        if drain {
+            g.place = .Tray
+            g.x = 137.0 + (i % 98).to_f64() * 5.25
+            g.y = floor_y(g.x) - (i / 98).to_f64() * 4.9 - 2.0
+        }
+        m.grains.push(g)
+    }
+    for i in 0..PADDLES { m.paddles.push(paddle(0.0, i)) }
+    for i in 0..LIFTS { m.lifts.push(scoop(0.0, i)) }
+    for _ in 0..GRID_SIZE { m.grid.push(COUNT) }
+    m
+}
+
+priv fn primed() -> Machine {
+    let m = fresh(false)
+    // Wind up with actual simulation steps, so an opening frame can be resumed
+    // at any point. Keep the hopper, belt and bucket on the same clock.
+    for _ in 0..1702 { step(mut m) }
+    m
+}
+
+@export("sf_start")
+pub fn start() -> u64 { std.hot.box_new(primed()) }
+
+@export("sf_stop")
+pub fn stop(h: u64) { std.hot.box_drop<Machine>(h) }
+
+@export("sf_frame")
+pub fn frame(h: u64, seconds: f64, mut out: [f32]) -> u32 {
+    std.hot.with_box_mut<Machine, u32>(h) { m =>
+        if !m.controls.paused {
+            m.pending += seconds.clamp(0.0, 0.12)
+            while m.pending >= DT {
+                step(mut m)
+                m.pending -= DT
+            }
+        }
+        let result = paint(m)
+        for i in 0..result.len() { out[i] = result[i] }
+        (result.len() / 12).to_u32()
+    }
+}

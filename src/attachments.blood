@@ -1,0 +1,105 @@
+namespace sandfall
+
+priv fn chute(mut v: Vec<f32>, c: Settings) {
+    let a = c.chute
+    let sn = a.sin()
+    let cs = a.cos()
+    let x = CHUTE_X - cs * 6.3
+    let y = CHUTE_Y - sn * 6.3
+    bar(mut v, x - 9.0 * sn, y + 9.0 * cs, 151.0, 17.0, a, BRASS, 3.0)
+    bar(mut v, x, y, 154.0, 4.2, a, GOLD, 1.8)
+    let gx = CHUTE_X + 58.0 * lever(c).cos()
+    let gy = CHUTE_Y + 10.0 + 58.0 * lever(c).sin()
+    link(mut v, CHUTE_X, CHUTE_Y + 10.0, gx, gy, 11.0, BRASS)
+    disk(mut v, CHUTE_X, CHUTE_Y + 10.0, 14.0, BRASS)
+    screw(mut v, CHUTE_X, CHUTE_Y + 10.0, 8.0, 0.6 + a, SILVER)
+    knob(mut v, gx, gy, 32.0)
+}
+
+priv fn mounts(mut v: Vec<f32>, c: Settings) {
+    if c.splitter {
+        bar(mut v, APEX, 735.0, 25.0, 270.0, 0.0, BRASS, 7.0)
+        bar(mut v, APEX, 690.0, 10.0, 114.0, 0.0, BRONZE, 5.0)
+        bar(mut v, APEX, 690.0, 7.0, 109.0, 0.0, VOID, 3.5)
+        screw(mut v, APEX, 828.0, 6.0, -0.29, SILVER)
+    }
+    if c.rubber {
+        bar(mut v, 213.0, 804.0, 21.0, 134.0, 0.0, BRASS, 4.0)
+        link(mut v, 213.0, 742.0, PAD_X, PAD_Y + 23.0, 21.0, BRASS)
+        screw(mut v, 213.0, 827.0, 5.0, 0.62, SILVER)
+    }
+    for side in [-1.0f64, 1.0] {
+        let x = c.bucket + side * 65.0
+        bar(mut v, x, 817.0, 14.0, 145.0, 0.0, BRASS, 5.0)
+        bar(mut v, x, 837.0, 21.0, 23.0, 0.0, BRONZE, 4.0)
+        screw(mut v, x, 837.0, 5.0, -1.0, BRASS)
+    }
+    bar(mut v, c.bucket, BUCKET_Y, 151.0, 15.0, 0.0, BRONZE, 4.0)
+}
+
+priv fn splitter(mut v: Vec<f32>) {
+    for side in [-1.0f64, 1.0] {
+        let x = APEX + side * WING
+        let y = SPLIT_Y + 0.5 * WING
+        link(mut v, APEX, SPLIT_Y + 9.0, x, y + 6.0, 14.0, BRASS)
+        link(mut v, APEX, SPLIT_Y + 2.0, x, y + 1.0, 4.0, GOLD)
+    }
+    disk(mut v, APEX, SPLIT_Y + 18.0, 14.0, BRASS)
+    screw(mut v, APEX, SPLIT_Y + 18.0, 8.0, -0.48, SILVER)
+}
+
+priv fn pad(mut v: Vec<f32>, c: Settings) {
+    let a = c.pad
+    let sn = a.sin()
+    let cs = a.cos()
+    let y = PAD_Y + 23.0
+    shape(mut v, PAD_X - 14.0 * sn, PAD_Y + 14.0 * cs, 106.0, 25.0, a, 0.0, BRASS, 3.0, 8.0, 0.0, 1.0, 2.5)
+    shape(mut v, PAD_X - 6.0 * sn, PAD_Y + 6.0 * cs, 109.0, 19.0, a, 0.0, RUBBER, 4.0, 8.0, 0.0, 1.0, 1.6)
+    shape(mut v, PAD_X, PAD_Y, 106.0, 18.0, a, 1.0, IRON, 2.0, 0.0, 0.0, 1.04, 0.9)
+    let gx = PAD_X + 64.0 * grip(c).cos()
+    let gy = y + 64.0 * grip(c).sin()
+    link(mut v, PAD_X, y, gx, gy, 13.0, BRASS)
+    disk(mut v, PAD_X, y, 14.0, BRASS)
+    screw(mut v, PAD_X, y, 8.0, a + 0.21, BRASS)
+    knob(mut v, gx, gy, 30.0)
+}
+
+priv fn bucket_back(mut v: Vec<f32>, m: Machine) {
+    let a = m.drive.tip
+    let sn = a.sin()
+    let cs = a.cos()
+    let x = m.controls.bucket
+    let y = BUCKET_Y
+    let rx = x + 36.0 * sn
+    let ry = y - 36.0 * cs
+    shape(mut v, x - 2.5 * sn, y + 2.5 * cs, 101.0, 81.0, a, 3.0, BRONZE, 2.0, 7.0, 0.77, 1.0, 3.8)
+    shape(mut v, rx, ry, 108.0, 32.0, a, 1.0, BRASS, 2.8, 0.0, 0.0, 1.0, 1.9)
+    shape(mut v, rx, ry, 98.0, 26.0, a, 1.0, BRONZE, 2.8, 0.0, 0.0, 0.91, 0.0)
+}
+
+priv fn bucket(mut v: Vec<f32>, m: Machine) {
+    let a = m.drive.tip
+    let sn = a.sin()
+    let cs = a.cos()
+    let x = m.controls.bucket
+    let y = BUCKET_Y
+    let rx = x + 36.0 * sn
+    let ry = y - 36.0 * cs
+    for g in m.grains {
+        if g.place is .Bucket {
+            grain(mut v, x + cs * g.x - sn * g.y, y + sn * g.x + cs * g.y, g.seed, g.spin)
+        }
+    }
+    shape(mut v, x - sn * 11.0, y + cs * 11.0, 102.0, 68.0, a, 3.0, BRASS, 3.5, 6.0, 0.78, 1.0, 2.5)
+    bar(mut v, x - sn * 43.0, y + cs * 43.0, 80.0, 8.0, a, BRONZE, 4.0)
+    shape(mut v, rx - sn * 3.0, ry + cs * 3.0, 107.0, 32.0, a, 9.0, GOLD, 2.0, 0.0, 5.0, 1.0, 1.7)
+    for side in [-1.0f64, 1.0] {
+        let px = x + 65.0 * side
+        disk(mut v, px, y, 10.0, BRASS)
+        screw(mut v, px, y, 6.0, a + 0.28, SILVER)
+    }
+    // A fixed grip below the lip belongs to the sliding carriage.
+    bar(mut v, x, y + 57.0, 135.0, 12.0, 0.0, BRASS, 5.0)
+    bar(mut v, x, y + 43.0, 13.0, 27.0, 0.0, BRASS, 2.0)
+    knob(mut v, x, y + 32.0, 29.0)
+}

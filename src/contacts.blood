@@ -1,0 +1,95 @@
+namespace sandfall
+const GRID_SIZE: u64 = 4600
+
+// A small linked-cell solver for the two deep beds of sand. Each particle
+// sees only previous neighbours in a 3 by 3 stencil. The tray and bucket
+// occupy disjoint bands in the grid, even when the bucket is upside down.
+priv fn cell(g: Grain) -> u64 {
+    if g.place is .Bucket {
+        return 3700 + ((g.y + 67.0).clamp(0.0, 136.0) / 6.0).to_u64() * 30 + ((g.x + 75.0).clamp(0.0, 150.0) / 6.0).to_u64()
+    }
+    202 + ((g.y - 710.0).clamp(0.0, 190.0) / 6.0).to_u64() * 100 + ((g.x - 122.0).clamp(0.0, 541.0) / 6.0).to_u64()
+}
+
+priv fn contact(mut a: Grain, mut b: Grain) {
+    let x = a.x - b.x
+    let y = a.y - b.y
+    let rr = x * x + y * y
+    let diameter: f64 = if a.place is .Bucket { 5.95 } else { 5.1 }
+    if rr > diameter * diameter { return }
+    let r = rr.max(0.000001).sqrt()
+    let dx = x / r
+    let dy = y / r
+    let depth = (diameter - r) * 0.495
+    a.x += dx * depth
+    a.y += dy * depth
+    b.x -= dx * depth
+    b.y -= dy * depth
+    let v = ((a.vx - b.vx) * dx + (a.vy - b.vy) * dy).min(0.0) * 0.54
+    // Inelastic contacts in a packed bed dissipate relative motion.
+    if a.place is .Bucket && a.y > -7.0 && a.vy > 0.0 && b.vy > 0.0 {
+        let common = a.vy.min(b.vy) * 0.135
+        a.vy -= common
+        b.vy -= common
+    }
+    a.vx -= dx * v
+    a.vy -= dy * v
+    b.vx += dx * v
+    b.vy += dy * v
+}
+
+priv fn confine(mut g: Grain) {
+    if g.place is .Bucket {
+        if g.y > 33.0 {
+            g.y = 33.0
+            g.vy = -0.06 * g.vy.abs()
+            g.vx *= 0.94
+        }
+        let edge = 44.0 - 0.14 * g.y
+        if g.x.abs() > edge {
+            let side: f64 = if g.x > 0.0 { 1.0 } else { -1.0 }
+            g.x = side * edge
+            g.vy -= g.vx.abs() * 0.135
+            g.vx = -side * 0.08 * g.vx.abs()
+        }
+    } else {
+        if g.x < 135.0 || g.x > 653.0 {
+            g.x = g.x.clamp(135.0, 653.0)
+            g.vx *= -0.16
+        }
+        let y = floor_y(g.x)
+        if g.y > y {
+            g.y = y
+            g.vy = -0.03 * g.vy.abs()
+            g.vx *= 0.994
+        }
+    }
+}
+
+priv fn settle(mut grains: Vec<Grain>, mut grid: Vec<u64>) {
+    for pass in 0..4 {
+        for v in mut grid { v = COUNT }
+        for i in 0..grains.len() {
+            if (pass < 2 && grains[i].place is .Tray) || grains[i].place is .Bucket {
+                let a = grains[i].clone()
+                confine(mut a)
+                let k = cell(a)
+                let stride: u64 = if a.place is .Bucket { 30 } else { 100 }
+                for row in 0..3 {
+                    let start = k + row * stride - stride - 1
+                    for j in start..(start + 3) {
+                        let b = grid[j]
+                        while b < COUNT {
+                            contact(mut a, mut grains[b])
+                            b = grains[b].link
+                        }
+                    }
+                }
+                confine(mut a)
+                a.link = grid[k]
+                grid[k] = i
+                grains[i] = a
+            }
+        }
+    }
+}

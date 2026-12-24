@@ -1,0 +1,4 @@
+Package {
+    name: "sandfall"
+    ffi: Ffi { symbols: ["sf_*"] }
+}

@@ -1,0 +1,110 @@
+namespace sandfall
+
+priv fn near(x: f64, y: f64, cx: f64, cy: f64, radius: f64) -> bool {
+    let dx = x - cx
+    let dy = y - cy
+    dx * dx + dy * dy < radius * radius
+}
+
+priv fn gate(c: Settings) -> f64 { 222.0 + 129.0 * c.flow }
+priv fn lever(c: Settings) -> f64 { 2.015 + c.chute }
+priv fn grip(c: Settings) -> f64 { 2.28 + c.pad }
+
+priv fn hit(c: Settings, x: f64, y: f64) -> u32 {
+    if near(x, y, gate(c), 239.0, 48.0) || (x > 200.0 && x < 372.0 && y > 205.0 && y < 268.0) { return 1 }
+    if near(x, y, CHUTE_X + 58.0 * lever(c).cos(), CHUTE_Y + 10.0 + 58.0 * lever(c).sin(), 53.0) ||
+        near(x, y, CHUTE_X, CHUTE_Y, 55.0) { return 2 }
+    if near(x, y, c.bucket, BUCKET_Y + 32.0, 63.0) || near(x, y, c.bucket, BUCKET_Y, 53.0) { return 3 }
+    if c.rubber && (near(x, y, PAD_X + 64.0 * grip(c).cos(), PAD_Y + 23.0 + 64.0 * grip(c).sin(), 50.0) ||
+        near(x, y, PAD_X, PAD_Y + 14.0, 51.0)) { return 4 }
+    0
+}
+
+priv fn adjust(mut c: Settings, key: u32, value: f64) {
+    match key {
+        1 => { c.flow = value.clamp(0.0, 1.0) },
+        2 => { c.chute = value.clamp(-0.46, 0.72) },
+        3 => { c.bucket = value.clamp(if c.rubber { 359.0 } else { 236.0 }, 496.0) },
+        4 => { c.pad = value.clamp(-0.21, 0.87) },
+        _ => {},
+    }
+}
+
+priv fn setting(c: Settings, key: u32) -> f64 {
+    match key {
+        1 => c.flow,
+        2 => c.chute,
+        3 => c.bucket,
+        4 => c.pad,
+        _ => 0.0,
+    }
+}
+
+priv fn command(mut m: Machine, action: u32, x: f64, y: f64) -> u32 {
+    match action {
+        0 => { return hit(m.controls, x, y) },
+        1 => {
+            m.drag = hit(m.controls, x, y)
+            m.origin_x = x
+            m.origin_y = y
+            m.initial = setting(m.controls, m.drag)
+        },
+        2 => {
+            let dx = x - m.origin_x
+            let dy = y - m.origin_y
+            let delta = match m.drag {
+                1 => dx / 129.0,
+                2 => (-dy - 0.38 * dx) / 121.0,
+                3 => dx,
+                4 => (-dy - 0.28 * dx) / 120.0,
+                _ => 0.0,
+            }
+            adjust(mut m.controls, m.drag, m.initial + delta)
+        },
+        3 => { m.drag = 0 },
+        4 => { adjust(mut m.controls, 1, x * 0.01) },
+        5 => { m.controls.splitter = !m.controls.splitter },
+        6 => {
+            m.controls.rubber = !m.controls.rubber
+            let old = m.controls.bucket
+            adjust(mut m.controls, 3, old)
+        },
+        7 => { m.controls.paused = !m.controls.paused },
+        8 => { m = primed() },
+        9 => {
+            let key = x.to_u32()
+            let value = setting(m.controls, key) + y * (if key == 3 { 8.0 } else { 0.025 })
+            adjust(mut m.controls, key, value)
+        },
+        _ => {},
+    }
+    m.drag
+}
+
+@export("sf_input")
+pub fn input(h: u64, action: u32, x: f64, y: f64) -> u32 {
+    std.hot.with_box_mut<Machine, u32>(h) { m => command(mut m, action, x, y) }
+}
+
+@export("sf_value")
+pub fn value(h: u64, key: u32) -> f64 {
+    std.hot.with_box_mut<Machine, f64>(h) { m =>
+        match key {
+            5 => if m.controls.splitter { 1.0 } else { 0.0 },
+            6 => if m.controls.rubber { 1.0 } else { 0.0 },
+            7 => if m.controls.paused { 1.0 } else { 0.0 },
+            10 => m.drive.stored.to_f64(),
+            11 => m.drive.speed,
+            12 => m.drive.direct.to_f64(),
+            13 => m.drive.rebounds.to_f64(),
+            14 => m.drive.bank.to_f64(),
+            15 => m.drive.turns.to_f64(),
+            16 => m.drive.returned.to_f64(),
+            17 => m.drive.collected.to_f64(),
+            18 => m.drive.weight.to_f64(),
+            19 => m.drive.tip,
+            20 => m.drive.impacts.to_f64(),
+            _ => setting(m.controls, key),
+        }
+    }
+}

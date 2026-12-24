@@ -1,0 +1,1 @@
+{"name":"sandfall-qa","private":true,"type":"module","scripts":{"check":"node browser.mjs"},"devDependencies":{"playwright-core":"^1.66.1"}}

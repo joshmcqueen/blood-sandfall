@@ -1,0 +1,4 @@
+.blood/
+.DS_Store
+node_modules/
+qa/captures/

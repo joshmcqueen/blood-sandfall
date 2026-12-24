@@ -1,0 +1,305 @@
+namespace sandfall
+
+// A cup coasts upright on its hinge, then a cam rolls it over the discharge.
+priv fn paddle(angle: f64, index: u64) -> Cup {
+    let a = wrap(angle + index.to_f64() * TAU / PADDLES.to_f64() + 1.57, TAU) - 1.57
+    let tilt = 1.45 * smooth((a - 1.46) / 0.58) * (1.0 - smooth((a - 2.04) / 0.68))
+    Cup { x: WHEEL_X + 121.0 * a.cos(), y: WHEEL_Y + 121.0 * a.sin(), angle: a, tilt }
+}
+
+priv fn scoop(distance: f64, index: u64) -> Cup {
+    let s = wrap(distance + index.to_f64() * LOOP / LIFTS.to_f64(), LOOP)
+    let a = ((s - STRAIGHT) / RADIUS).clamp(0.0, TAU * 0.5)
+    if s < STRAIGHT {
+        return Cup { x: 641.0, y: 815.0 - s, angle: s, tilt: 0.0 }
+    }
+    if s < STRAIGHT + RADIUS * TAU * 0.5 {
+        return Cup { x: 601.0 + (40.0 + 13.0 * a.sin()) * a.cos(), y: 99.0 - 49.0 * a.sin(), angle: s, tilt: -smooth((a - 0.75) / 1.5) * 1.63 }
+    }
+    let t = s - STRAIGHT - RADIUS * TAU * 0.5
+    let b = (t - STRAIGHT).max(0.0) / RADIUS
+    Cup { x: 601.0 - 40.0 * b.cos(), y: 99.0 + t.min(STRAIGHT) + 54.0 * b.sin(), angle: s, tilt: -1.63 * (1.0 - smooth(t / 44.0)) }
+}
+
+priv fn floor_y(x: f64) -> f64 { 831.0 + (x - 130.0) * 0.119 }
+
+priv fn advance(mut d: Motion, mut lifts: Vec<Cup>, mut paddles: Vec<Cup>) {
+    d.belt = wrap(d.belt + DT * 181.0, LOOP)
+    for i in 0..LIFTS {
+        let next = scoop(d.belt, i)
+        next.load = lifts[i].load
+        lifts[i] = next
+    }
+    // Torque from the loaded cups and the stream's impulse, opposed by
+    // viscous bearing drag. The separate motor above never depends on omega.
+    let torque = 0.0
+    for i in 0..PADDLES {
+        torque += (paddles[i].x - WHEEL_X) / 121.0 * paddles[i].load.to_f64()
+    }
+    d.speed = (d.speed + DT * (torque * 0.012 - 0.96 * d.speed - 0.033)).clamp(0.0, 2.5)
+    d.wheel = wrap(d.wheel + d.speed * DT, TAU * 4.0)
+    for i in 0..PADDLES {
+        let next = paddle(d.wheel, i)
+        next.load = paddles[i].load
+        paddles[i] = next
+    }
+    d.elapsed += DT
+    match d.phase {
+        .Filling => {
+            if d.weight >= 243 {
+                d.phase = .Tipping
+                d.elapsed = 0.0
+                d.turns += 1
+            }
+        },
+        .Tipping => {
+            d.tip = 2.28 * smooth(d.elapsed / 0.61)
+            if d.elapsed >= 0.99 {
+                d.phase = .Returning
+                d.elapsed = 0.0
+            }
+        },
+        .Returning => {
+            d.tip = 2.28 * (1.0 - smooth(d.elapsed / 0.64))
+            if d.elapsed >= 0.64 {
+                d.phase = .Filling
+                d.elapsed = 0.0
+                d.tip = 0.0
+            }
+        },
+    }
+}
+
+priv fn fall(mut g: Grain) {
+    g.x += g.vx * DT
+    g.y += (g.vy + 0.5 * DT * GRAVITY) * DT
+    g.vy += GRAVITY * DT
+}
+
+priv fn feed(mut g: Grain, mut d: Motion, mut cups: Vec<Cup>) {
+    fall(mut g)
+    if g.y < WHEEL_Y - 123.0 { return }
+    for i in 0..PADDLES {
+        let bowl = cups[i]
+        if bowl.angle > -1.2 && bowl.angle < 1.12 && (g.x - bowl.x).abs() < 29.0 &&
+            g.y >= bowl.y - 4.0 && g.y < bowl.y + 5.0 {
+            g.place = .Paddle(i)
+            g.vx = (g.seed - 0.5) * 37.0
+            g.vy = -2.0 - g.spin * 9.0
+            d.speed += 0.0043 * (bowl.x - WHEEL_X) / 121.0
+            d.impacts += 1
+            cups[i].load += 1
+            return
+        }
+    }
+    if g.y > 491.0 { g.place = .Loose }
+}
+
+priv fn ride(mut g: Grain, i: u64, mut cups: Vec<Cup>, d: Motion) {
+    let bowl = cups[i]
+    // Gravity rolls grains to the lip as the hinge tips.
+    g.x = bowl.x + g.vx * bowl.tilt.cos() - g.vy * bowl.tilt.sin()
+    g.y = bowl.y + g.vx * bowl.tilt.sin() + g.vy * bowl.tilt.cos()
+    if bowl.angle > 1.58 + g.spin * 0.51 {
+        cups[i].load -= 1
+        g.place = .Loose
+        g.vx = -49.0 * d.speed + 24.0 * g.seed
+        g.vy = 35.0 + 84.0 * g.spin
+    }
+}
+
+// The two guide surfaces are one-sided. Contact cancels the normal
+// velocity. The rolled ends turn some tangential speed downwards.
+priv fn guides(mut g: Grain, c: Settings, slope: f64) {
+    let prior_x = g.x
+    let prior_y = g.y
+    fall(mut g)
+    let dx = g.x - CHUTE_X
+    let tip = ARM * c.chute.cos()
+    if g.place is .Slide || (dx >= -tip * 1.18 && dx <= tip &&
+        prior_y <= CHUTE_Y + (prior_x - CHUTE_X) * slope &&
+        g.y >= CHUTE_Y + dx * slope) {
+        if g.place is .Loose {
+            g.place = .Slide
+            g.vx = (g.vx + g.vy * slope) * 0.65
+        }
+        g.vx += GRAVITY * DT * slope / (1.0 + slope * slope)
+        g.vx *= 0.978
+        // On a level chute, incoming grains displace those ahead of them.
+        if slope.abs() < 0.025 && g.vx.abs() < 13.0 {
+            g.vx = if slope >= 0.0 { 13.0 } else { -13.0 }
+        }
+        g.y = CHUTE_Y + dx * slope
+        g.vy = slope * g.vx
+        if dx >= tip || dx <= -tip * 1.18 {
+            g.place = .Loose
+            let side: f64 = if dx >= 0.0 { 1.0 } else { -1.0 }
+            g.vx = side * (41.0 + 79.0 * slope.abs() + g.spin * 19.0)
+            g.vy = 75.0 + 23.0 * g.seed
+            g.x = CHUTE_X + (if side > 0.0 { tip } else { -tip * 1.18 }) + 5.0 * (g.seed - 0.5)
+        }
+        return
+    }
+
+    if !c.splitter {
+        if g.place is .Wing { g.place = .Loose }
+        return
+    }
+    let rx = g.x - APEX
+    let run = rx.abs()
+    let wall = SPLIT_Y + 0.5 * run
+    if g.place is .Wing || (run <= WING && prior_y <= SPLIT_Y + (prior_x - APEX).abs() * 0.5 && g.y >= wall) {
+        let side: f64 = if rx < 0.0 { -1.0 } else { 1.0 }
+        if g.place is .Loose {
+            g.place = .Wing
+            g.vx = side * (0.43 * g.vy + 0.11 * g.vx.abs())
+        }
+        g.vx += side * GRAVITY * 0.4 * DT
+        g.vy = g.vx.abs() * 0.5
+        g.y = wall
+        if run >= WING {
+            g.place = .Loose
+            let v = g.vx.abs()
+            g.vx *= 0.125 + 0.055 * g.seed
+            g.vy = v * (0.86 + 0.07 * g.spin)
+        }
+    }
+}
+
+priv fn catch_or_bounce(mut g: Grain, c: Settings, mut d: Motion) {
+    let prior_y = g.y
+    let prior_x = g.x
+    fall(mut g)
+    if c.rubber && !g.bounced && (g.x - PAD_X).abs() < 57.0 {
+        let (sn, cs) = c.pad.sin_cos()
+        let t = (g.x - PAD_X) * cs + (g.y - PAD_Y) * sn
+        let h = (g.y - PAD_Y) * cs - (g.x - PAD_X) * sn
+        let velocity = g.vy * cs - g.vx * sn
+        if t.abs() <= 53.0 && velocity > 0.0 && h >= 0.0 && (prior_y - PAD_Y) * cs <= (prior_x - PAD_X) * sn {
+            let impulse = (1.925 + 0.055 * g.spin) * velocity
+            g.x += h * sn
+            g.y -= h * cs
+            g.vx += impulse * sn
+            g.vy -= impulse * cs
+            g.bounced = true
+            d.rebounds += 1
+        }
+    }
+    let rim = BUCKET_Y - 36.0
+    if d.phase is .Filling && prior_y <= rim && g.y > rim && (g.x - c.bucket).abs() <= 50.0 {
+        g.place = .Bucket
+        g.vx *= 0.71
+        g.x -= c.bucket
+        g.y -= BUCKET_Y
+        d.weight += 1
+        if g.bounced { d.bank += 1 } else { d.direct += 1 }
+        return
+    }
+    if g.x < 135.0 || g.x > 653.0 {
+        g.x = g.x.clamp(135.0, 653.0)
+        g.vx *= -0.31
+    }
+    if g.y >= floor_y(g.x) {
+        g.place = .Tray
+        g.y = floor_y(g.x)
+        g.vx = 0.31 * g.vx + 0.102 * g.vy
+        g.vy *= -0.1
+    }
+}
+
+priv fn inside(mut g: Grain, c: Settings, mut d: Motion, sn: f64, cs: f64) {
+    // Bucket-local gravity changes direction with the pivots. Crossing the
+    // open rim releases a particle into world space, including during a drag.
+    g.vx += GRAVITY * sn * DT
+    g.vy += GRAVITY * cs * DT
+    g.x += g.vx * DT
+    g.y += g.vy * DT
+    if g.y < -37.0 && g.vy < 0.0 && d.tip > 0.7 {
+        let vx = g.vx
+        let x = g.x
+        g.x = c.bucket + x * cs - g.y * sn
+        g.y = BUCKET_Y + x * sn + g.y * cs
+        g.vx = vx * cs - g.vy * sn
+        g.vy = vx * sn + g.vy * cs
+        g.place = .Loose
+        d.weight -= 1
+    }
+}
+
+priv fn recycle(mut g: Grain, mut d: Motion, mut lifts: Vec<Cup>) {
+    g.vx = (g.vx + GRAVITY * 0.118 * DT).clamp(-120.0, 305.0)
+    fall(mut g)
+    if g.x >= 568.0 {
+        for i in 0..LIFTS {
+            let a = lifts[i].angle
+            if a > LOOP - 89.0 && a < LOOP - 11.0 && lifts[i].load < 98 &&
+                (g.x - lifts[i].x).abs() < 39.0 && g.y > lifts[i].y - 23.0 {
+                g.place = .Scoop(i)
+                g.vx = (g.seed - 0.5) * 38.0
+                g.vy = -g.spin * (5.0 + 9.0 * (1.0 - (g.seed - 0.5).abs() * 2.0))
+                lifts[i].load += 1
+                d.collected += 1
+                return
+            }
+        }
+    }
+}
+
+priv fn lift(mut g: Grain, i: u64, mut lifts: Vec<Cup>) {
+    let bowl = lifts[i]
+    g.x = bowl.x + g.vx * bowl.tilt.cos() - g.vy * bowl.tilt.sin()
+    g.y = bowl.y + g.vx * bowl.tilt.sin() + g.vy * bowl.tilt.cos()
+    if bowl.angle >= STRAIGHT + 43.0 + g.spin * 66.0 && bowl.angle < STRAIGHT + 115.0 {
+        g.place = .Return
+        lifts[i].load -= 1
+        g.vx = -390.0 - 110.0 * g.seed
+        g.vy = -106.0 + 125.0 * g.spin
+    }
+}
+
+priv fn mound(n: u64) -> f64 { (n.to_f64() * 3.25).sqrt() }
+
+priv fn step(mut m: Machine) {
+    advance(mut m.drive, mut m.lifts, mut m.paddles)
+    let c = m.controls
+    let (sn, cs) = m.drive.tip.sin_cos()
+    let slope = c.chute.sin() / c.chute.cos()
+    m.drive.quota = (m.drive.quota + c.flow * 180.0 * DT).min(2.0)
+    for g in mut m.grains {
+        match g.place {
+            .Reservoir => {
+                if m.drive.quota >= 1.0 && c.flow > 0.0 {
+                    m.drive.quota -= 1.0
+                    m.drive.stored -= 1
+                    g.place = .Feed
+                    g.x = 400.0 + (g.seed - 0.5) * 17.0
+                    g.y = 235.0
+                    g.vx = 28.0 + 24.0 * g.spin
+                    g.vy = 30.0 + 65.0 * g.seed
+                    g.bounced = false
+                }
+            },
+            .Feed => { feed(mut g, mut m.drive, mut m.paddles) },
+            .Paddle(i) => { ride(mut g, i, mut m.paddles, m.drive) },
+            .Loose | .Slide | .Wing => {
+                if (g.y < 648.0 && !g.bounced) || g.place is .Slide | .Wing {
+                    guides(mut g, c, slope)
+                } else {
+                    catch_or_bounce(mut g, c, mut m.drive)
+                }
+            },
+            .Bucket => { inside(mut g, c, mut m.drive, sn, cs) },
+            .Tray => { recycle(mut g, mut m.drive, mut m.lifts) },
+            .Scoop(i) => { lift(mut g, i, mut m.lifts) },
+            .Return => {
+                fall(mut g)
+                if g.y >= 125.0 - (mound(m.drive.stored) + 5.0 - (g.x - 358.0).abs() * 0.42).max(0.0) {
+                    g.place = .Reservoir
+                    m.drive.stored += 1
+                    m.drive.returned += 1
+                }
+            },
+        }
+    }
+    settle(mut m.grains, mut m.grid)
+}

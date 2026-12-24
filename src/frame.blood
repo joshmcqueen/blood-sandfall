@@ -1,0 +1,152 @@
+namespace sandfall
+
+priv fn frame_back(mut v: Vec<f32>) {
+    shade(mut v, 384.0, 970.0, 715.0, 94.0, 0.91)
+    shade(mut v, 383.0, 976.0, 646.0, 46.0, 0.96)
+    for x in [145.0f64, 623.0] {
+        shade(mut v, x, 978.0, 100.0, 17.0, 1.0)
+        bar(mut v, x, 966.0, 44.0, 22.0, 0.0, BRASS, 6.0)
+        bar(mut v, x, 973.0, 47.0, 6.0, 0.0, BRONZE, 2.5)
+    }
+    shape(mut v, 384.0, 911.0, 598.0, 56.0, 3.14159, 3.0, WALNUT, 4.0, 4.0, 0.927, 1.33, 5.0)
+    shape(mut v, 384.0, 936.0, 598.0, 50.0, 0.0, 0.0, WALNUT, 4.5, 6.0, 0.0, 0.84, 3.5)
+    shape(mut v, 384.0, 916.0, 591.0, 2.0, 0.0, 0.0, BRONZE, 0.8, 0.0, 0.0, 1.05, 0.0)
+    shape(mut v, 384.0, 954.0, 590.0, 2.0, 0.0, 0.0, VOID, 0.0, 0.0, 0.0, 0.82, 0.0)
+    for x in [108.0f64, 660.0] { screw(mut v, x, 935.0, 5.3, x * 1.62, BRASS) }
+    // Rear wall of the runout and the adjustable carriage rail.
+    link(mut v, 131.0, 818.0, 657.0, 881.0, 29.0, BRONZE)
+    bar(mut v, 409.0, 837.0, 297.0, 12.0, 0.0, IRON, 4.5)
+    link(mut v, 132.0, 898.0, 132.0, 262.0, 32.0, BRASS)
+    bar(mut v, 132.0, 580.0, 13.0, 571.0, 0.0, BRONZE, 6.5)
+    bar(mut v, 132.0, 580.0, 8.0, 564.0, 0.0, IRON, 4.0)
+    bar(mut v, 132.0, 496.0, 29.0, 61.0, 0.0, BRASS, 5.0)
+    link(mut v, 132.0, 263.0, 257.0, 263.0, 23.0, BRASS)
+    bar(mut v, 254.0, 240.0, 24.0, 68.0, 0.0, BRASS, 5.0)
+    disk(mut v, 132.0, 263.0, 17.0, BRASS)
+    screw(mut v, 132.0, 263.0, 9.0, 0.43, SILVER)
+    link(mut v, 132.0, WHEEL_Y, WHEEL_X, WHEEL_Y, 18.0, BRASS)
+    link(mut v, 132.0, 486.0, CHUTE_X, CHUTE_Y + 11.0, 17.0, BRASS)
+    screw(mut v, 132.0, 486.0, 8.0, -0.42, SILVER)
+    bar(mut v, 601.0, 862.0, 58.0, 74.0, 0.0, BRASS, 6.0)
+}
+
+priv fn tray(mut v: Vec<f32>) {
+    // Stepped front lip hides the bottoms of the rolling grains.
+    shape(mut v, 393.0, 867.0, 532.0, 72.0, 0.0, 8.0, BRASS, 3.0, 1.5, 0.119, 1.0, 2.2)
+    link(mut v, 131.0, 833.0, 651.0, 895.0, 8.0, GOLD)
+    link(mut v, 127.0, 902.0, 659.0, 902.0, 8.0, BRASS)
+    bar(mut v, 132.0, 867.0, 42.0, 77.0, 0.0, BRASS, 5.0)
+    screw(mut v, 132.0, 848.0, 9.0, 0.19, SILVER)
+    screw(mut v, 648.0, 893.0, 6.0, -0.34, SILVER)
+}
+
+priv fn pulley(mut v: Vec<f32>, y: f64, a: f64) {
+    disk(mut v, 601.0, y, 46.0, BRONZE)
+    disk(mut v, 601.0, y, 43.0, IRON)
+    ring(mut v, 601.0, y, 40.0, 3.5, SILVER)
+    disk(mut v, 601.0, y, 36.0, RUBBER)
+    for i in 0..5 {
+        let t = a + TAU * i.to_f64() / 5.0
+        disk(mut v, 601.0 + 27.0 * t.cos(), y + 27.0 * t.sin(), 3.6, IRON)
+    }
+    disk(mut v, 601.0, y, 16.5, BRASS)
+    screw(mut v, 601.0, y, 11.2, a, BRASS)
+}
+priv fn belt(mut v: Vec<f32>, d: Motion) {
+    bar(mut v, 601.0, 455.0, 34.0, 740.0, 0.0, IRON, 4.0)
+    bar(mut v, 601.0, 449.0, 14.0, 710.0, 0.0, RUBBER, 4.0)
+    for x in [561.0f64, 641.0] {
+        bar(mut v, x, 456.0, 19.0, STRAIGHT, 0.0, BRONZE, 2.0)
+        bar(mut v, x, 456.0, 14.0, STRAIGHT, 0.0, IRON, 1.0)
+        for i in 0..41 {
+            let t = i.to_f64() * 17.46 + (if x < 600.0 { 1.0 } else { -1.0 }) * d.belt
+            let y = 99.0 + wrap(t, STRAIGHT)
+            shape(mut v, x, y, 10.0, 2.2, 0.0, 0.0, RUBBER, 0.6, 0.5, 0.0, 0.91, 0.4)
+        }
+    }
+    pulley(mut v, 99.0, -d.belt / RADIUS)
+    pulley(mut v, 815.0, -d.belt / RADIUS)
+}
+
+priv fn wheel(mut v: Vec<f32>, d: Motion) {
+    for i in 0..PADDLES {
+        let a = d.wheel + i.to_f64() * TAU / PADDLES.to_f64()
+        let cs = a.cos()
+        let sn = a.sin()
+        link(mut v, WHEEL_X, WHEEL_Y, WHEEL_X + 121.0 * cs, WHEEL_Y + 121.0 * sn, 13.2, SILVER)
+        link(mut v, WHEEL_X + 26.0 * cs, WHEEL_Y + 26.0 * sn, WHEEL_X + 102.0 * cs, WHEEL_Y + 102.0 * sn, 7.0, IRON)
+    }
+    ring(mut v, WHEEL_X, WHEEL_Y + 2.0, 116.0, 16.0, BRONZE)
+    ring(mut v, WHEEL_X, WHEEL_Y, 115.0, 14.0, BRASS)
+    ring(mut v, WHEEL_X, WHEEL_Y, 111.0, 2.4, GOLD)
+    disk(mut v, WHEEL_X, WHEEL_Y, 33.0, BRASS)
+    disk(mut v, WHEEL_X, WHEEL_Y, 24.5, BRONZE)
+    ring(mut v, WHEEL_X, WHEEL_Y, 26.5, 4.0, GOLD)
+    screw(mut v, WHEEL_X, WHEEL_Y, 15.5, 0.72 + d.wheel, BRASS)
+    let gear = -d.wheel * 2.75
+    let x: f64 = 163.0
+    // The two meshing gears have ten and sixteen teeth, respectively.
+    let follower = -gear * 1.6 + 0.15
+    shape(mut v, 174.0, 319.0, 60.0, 60.0, follower, 7.0, SILVER, 2.1, 10.0, 10.0, 0.9, 2.8)
+    disk(mut v, 174.0, 319.0, 18.0, IRON)
+    screw(mut v, 174.0, 319.0, 10.0, follower, BRASS)
+    // A small spur on the end of the drive shaft.
+    shape(mut v, x, WHEEL_Y, 91.0, 91.0, gear, 7.0, BRASS, 2.0, 10.0, 16.0, 1.06, 3.6)
+    disk(mut v, x, WHEEL_Y, 31.0, BRONZE)
+    ring(mut v, x, WHEEL_Y, 33.0, 5.5, GOLD)
+    for i in 0..6 {
+        let a = gear + TAU * i.to_f64() / 6.0
+        disk(mut v, x + 23.0 * a.cos(), WHEEL_Y + 23.0 * a.sin(), 3.7, RUBBER)
+    }
+    disk(mut v, x, WHEEL_Y, 18.0, BRASS)
+    screw(mut v, x, WHEEL_Y, 12.0, gear - 0.41, BRASS)
+}
+
+priv fn cup(mut v: Vec<f32>, b: Cup, size: f64) {
+    let sn = b.tilt.sin()
+    let cs = b.tilt.cos()
+    shape(mut v, b.x - sn * 9.0, b.y + cs * 9.0, size, 21.5, b.tilt, 3.0, BRASS, 2.0, 6.0, 0.61, 1.0, 2.0)
+    bar(mut v, b.x, b.y, size + 1.2, 4.4, b.tilt, GOLD, 2.0)
+    screw(mut v, b.x - sn * 10.5, b.y + cs * 10.5, 3.4, b.tilt, BRASS)
+}
+
+priv fn hopper(mut v: Vec<f32>, m: Machine) {
+    // Grain silhouettes on the free surface follow the reservoir mass.
+    // Pack layers from the bottom, with an angle of repose on either side.
+    let height = mound(m.drive.stored)
+    let center: f64 = 356.0
+    let index: u64 = 0
+    for layer in 0..22 {
+        let rise = layer.to_f64() * 3.0
+        if rise > height { break }
+        let radius = 2.62 * (height - rise)
+        let start = (center - radius).max(182.0)
+        let across = (center + radius).min(503.0)
+        let x = start
+        while x < across && index < m.drive.stored {
+            let offset = (index * 1337) % COUNT
+            let seed = m.grains[offset].seed
+            let spin = m.grains[offset].spin
+            grain(mut v, x + spin * 2.5, 121.0 - rise + seed * 4.2, seed, spin)
+            x += 3.69
+            index += 1
+        }
+    }
+    shape(mut v, 337.0, 175.0, 351.0, 116.0, 0.0, 3.0, BRASS, 5.0, 4.0, 0.53, 1.02, 4.4)
+    link(mut v, 167.0, 120.0, 249.0, 229.0, 12.5, BRASS)
+    link(mut v, 507.0, 120.0, 425.0, 229.0, 12.5, BRASS)
+    bar(mut v, 337.0, 119.0, 359.0, 12.0, 0.0, GOLD, 6.0)
+    bar(mut v, 337.0, 228.0, 189.0, 15.0, 0.0, BRASS, 4.0)
+    bar(mut v, 400.0, 234.0, 48.0, 19.0, 0.0, BRONZE, 3.5)
+    bar(mut v, 400.0, 233.0, 53.0, 12.0, 0.0, GOLD, 3.5)
+    for x in [187.0f64, 487.0] { screw(mut v, x, 132.0, 8.5, x * 0.68, SILVER) }
+    bar(mut v, 305.0, 211.0, 145.0, 10.0, 0.0, BRONZE, 5.0)
+    bar(mut v, 305.0, 212.0, 141.0, 6.0, 0.0, RUBBER, 3.0)
+    for i in 0..10 {
+        let x = 241.0 + 14.0 * i.to_f64()
+        shape(mut v, x, 200.0, 1.65, if i % 3 == 0 { 7.0 } else { 4.0 }, 0.0, 0.0, BRONZE, 0.3, 0.0, 0.0, 0.72, 0.0)
+    }
+    let x = gate(m.controls)
+    link(mut v, x + 17.0, 210.0, x, 239.0, 10.0, BRASS)
+    knob(mut v, x, 239.0, 28.5)
+}
